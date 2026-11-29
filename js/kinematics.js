@@ -39,15 +39,19 @@ function calcScales(fr, M, T) {
   sc.rawW = { hipw: g(l => V.len(V.sub(l.R.hip, l.L.hip))) };
   sc.lum = g((l, lm) => V.len(V.sub(lm.thorax_dist, V.mul(V.add(l.R.hip, l.L.hip), 0.5))));
   sc.shw = g(l => V.len(V.sub(l.R.sh, l.L.sh)));
-  const v = [sc.R.F, sc.L.F, sc.R.T, sc.L.T, sc.R.H, sc.L.H].sort((x, y) => x - y);
-  sc.csf = (v[2] + v[3]) / 2;
-  const bodyS = sc.csf;
   const mShw = V.len(V.sub(M.R.sh, M.L.sh)) || 0.321;
   const shwS = sc.shw / mShw;
+  const femS = (sc.R.F + sc.L.F) / 2;
+  const humS = (sc.R.H + sc.L.H) / 2;
+  // 以股骨＋肩寬＋肱骨中位數為真實身高基準（排除 OBP 脛骨因踝點偏低而系統性高估 +15% 的偏差）
+  const bArr = [femS, shwS, humS].sort((a, b) => a - b);
+  const bodyS = 0.5 * femS + 0.5 * bArr[1];
+  sc.csf = bodyS;
   sc.cs = bodyS;
   sc.pel = bodyS;
-  sc.thW = Math.max(0.92 * bodyS, Math.min(1.10 * bodyS, 0.5 * bodyS + 0.5 * shwS));
-  sc.thY = Math.max(0.86 * bodyS, Math.min(1.14 * bodyS, sc.th));
+  sc.thW = Math.max(0.92 * bodyS, Math.min(1.06 * bodyS, 0.45 * bodyS + 0.55 * shwS));
+  sc.thY = Math.max(0.75 * bodyS, Math.min(1.12 * bodyS, sc.th));
+  sc.hd = Math.min(sc.thW * 0.94, 0.82 + 0.12 * bodyS);
   return sc;
 }
 
@@ -329,17 +333,16 @@ function correctHips(fr, T, M) {
     const g = fn => median(fr.map(f => fn(limbs(f.lm, T))));
     const rawHipW = g(l => V.len(V.sub(l.R.hip, l.L.hip)));
     if (rawHipW > 0.05) {
-      const v = [
-        g(l => V.len(V.sub(l.R.knee, l.R.ankle))) / M.R.lenT,
-        g(l => V.len(V.sub(l.L.knee, l.L.ankle))) / M.L.lenT,
-        g(l => V.len(V.sub(l.R.sh, l.R.el))) / M.R.lenH,
-        g(l => V.len(V.sub(l.L.sh, l.L.el))) / M.L.lenH
-      ].sort((a, b) => a - b);
-      const bodyS = (v[1] + v[2]) / 2;
+      const mShw = V.len(V.sub(M.R.sh, M.L.sh)) || 0.321;
+      const shwS = g(l => V.len(V.sub(l.R.sh, l.L.sh))) / mShw;
+      const humS = 0.5 * (g(l => V.len(V.sub(l.R.sh, l.R.el))) / M.R.lenH + g(l => V.len(V.sub(l.L.sh, l.L.el))) / M.L.lenH);
+      const femS = 0.5 * (g(l => V.len(V.sub(l.R.hip, l.R.knee))) / M.R.lenF + g(l => V.len(V.sub(l.L.hip, l.L.knee))) / M.L.lenF);
+      const bArr = [femS, shwS, humS].sort((a, b) => a - b);
+      const bodyS = 0.5 * femS + 0.5 * bArr[1];
       const rawRatio = (rawHipW / HIP_K) / (M.hipw * bodyS);
-      const targetRatio = Math.max(0.94, Math.min(1.06, 1 + 0.25 * (rawRatio - 1)));
+      const targetRatio = Math.max(0.92, Math.min(1.02, 0.96 + 0.20 * (rawRatio - 1)));
       const targetHipW = M.hipw * bodyS * targetRatio;
-      hipK = Math.max(1.05, Math.min(2.2, rawHipW / targetHipW));
+      hipK = Math.max(1.05, Math.min(2.35, rawHipW / targetHipW));
     }
   }
   for (const f of fr) {
@@ -421,12 +424,12 @@ function pose(lm, ctx, ja, fi) {
   const tilt = ja && isFinite(ja.pelvis_angle_x) ? ja.pelvis_angle_x : 0.5 * Math.acos(Math.max(-1, Math.min(1, V.dot(yT, UP)))) * 180 / Math.PI;
   const y0 = orth(UP, zP), yP = rotAbout(y0, zP, -tilt * D2R);
   const pel = { y: yP }; pel.z = orth(zP, yP); pel.x = V.cross(pel.y, pel.z);
-  const sTW = sc.thW, sTY = sc.thY, cs = sc.cs, csf = sc.csf;
+  const sTW = sc.thW, sTY = sc.thY, cs = sc.cs, csf = sc.csf, sHd = sc.hd;
 
   out.thorax = { O: Pd, F: th, S: [sTW, sTY, sTW] };
-  out.pelvis = { O: mh, F: pel, S: [sc.pel, sc.pel, Math.max(0.92 * sc.pel, Math.min(1.08 * sc.pel, sc.hipw))] };
+  out.pelvis = { O: mh, F: pel, S: [sc.pel, sc.pel, Math.max(0.88 * sc.pel, Math.min(1.02 * sc.pel, sc.hipw))] };
   const mc = segInfo.meshC7;
-  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sTW), V.mul(th.y, mc[1] * sTY)), V.mul(th.z, mc[2] * sTW))), F: null, S: [csf, csf, csf] };
+  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sTW), V.mul(th.y, mc[1] * sc.th)), V.mul(th.z, mc[2] * sTW))), F: null, S: [sHd, sHd, sHd] };
   {
     const xt = th.x, xh = orth(fwd, th.y);
     const ang = Math.max(-1.3, Math.min(1.3, Math.atan2(V.dot(V.cross(xt, xh), th.y), V.dot(xt, xh))));
