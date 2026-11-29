@@ -36,13 +36,18 @@ function calcScales(fr, M, T) {
   }
   sc.th = g((l, lm) => V.len(V.sub(lm.thorax_prox, lm.thorax_dist))) / M.thlen;
   sc.hipw = g(l => V.len(V.sub(l.R.hip, l.L.hip))) / M.hipw;
-  sc.pel = (sc.hipw + (sc.R.F + sc.L.F) / 2) / 2;
   sc.rawW = { hipw: g(l => V.len(V.sub(l.R.hip, l.L.hip))) };
   sc.lum = g((l, lm) => V.len(V.sub(lm.thorax_dist, V.mul(V.add(l.R.hip, l.L.hip), 0.5))));
   sc.shw = g(l => V.len(V.sub(l.R.sh, l.L.sh)));
-  sc.cs = sc.th;
   const v = [sc.R.F, sc.L.F, sc.R.T, sc.L.T, sc.R.H, sc.L.H].sort((x, y) => x - y);
   sc.csf = (v[2] + v[3]) / 2;
+  const bodyS = sc.csf;
+  const mShw = V.len(V.sub(M.R.sh, M.L.sh)) || 0.321;
+  const shwS = sc.shw / mShw;
+  sc.cs = bodyS;
+  sc.pel = bodyS;
+  sc.thW = Math.max(0.92 * bodyS, Math.min(1.10 * bodyS, 0.5 * bodyS + 0.5 * shwS));
+  sc.thY = Math.max(0.86 * bodyS, Math.min(1.14 * bodyS, sc.th));
   return sc;
 }
 
@@ -317,8 +322,26 @@ function kneeFlex(h, k, a) {
 }
 const angWrap = d => ((d + 540) % 360 + 360) % 360 - 180;
 
-function correctHips(fr, T) {
+function correctHips(fr, T, M) {
   const SG = { R: [-1, -1, -1], L: [-1, 1, 1] };
+  let hipK = HIP_K;
+  if (M && M.hipw && fr.length) {
+    const g = fn => median(fr.map(f => fn(limbs(f.lm, T))));
+    const rawHipW = g(l => V.len(V.sub(l.R.hip, l.L.hip)));
+    if (rawHipW > 0.05) {
+      const v = [
+        g(l => V.len(V.sub(l.R.knee, l.R.ankle))) / M.R.lenT,
+        g(l => V.len(V.sub(l.L.knee, l.L.ankle))) / M.L.lenT,
+        g(l => V.len(V.sub(l.R.sh, l.R.el))) / M.R.lenH,
+        g(l => V.len(V.sub(l.L.sh, l.L.el))) / M.L.lenH
+      ].sort((a, b) => a - b);
+      const bodyS = (v[1] + v[2]) / 2;
+      const rawRatio = (rawHipW / HIP_K) / (M.hipw * bodyS);
+      const targetRatio = Math.max(0.94, Math.min(1.06, 1 + 0.25 * (rawRatio - 1)));
+      const targetHipW = M.hipw * bodyS * targetRatio;
+      hipK = Math.max(1.05, Math.min(2.2, rawHipW / targetHipW));
+    }
+  }
   for (const f of fr) {
     if (f.lm0) continue;
     const lm = f.lm, ja = f.ja;
@@ -326,8 +349,8 @@ function correctHips(fr, T) {
     const tilt = isFinite(ja.pelvis_angle_x) ? ja.pelvis_angle_x : 0;
     const Pb = pelvisBasis(hrO, hlO, tilt);
     const Dd = V.len(V.sub(hrO, hlO)) / 0.72, mh = V.mul(V.add(hrO, hlO), 0.5);
-    const M = V.add(mh, V.add(V.mul(Pb[1], 0.19 * Dd), V.mul(Pb[2], 0.30 * Dd)));
-    const shrink = h => V.add(M, V.mul(V.sub(h, M), 1 / HIP_K));
+    const Mpt = V.add(mh, V.add(V.mul(Pb[1], 0.19 * Dd), V.mul(Pb[2], 0.30 * Dd)));
+    const shrink = h => V.add(Mpt, V.mul(V.sub(h, Mpt), 1 / hipK));
     const hrN = shrink(hrO), hlN = shrink(hlO), Pn = pelvisBasis(hrN, hlN, tilt);
     f.lm0 = { rear_hip: lm.rear_hip, lead_hip: lm.lead_hip };
     const jd = {};
@@ -398,12 +421,12 @@ function pose(lm, ctx, ja, fi) {
   const tilt = ja && isFinite(ja.pelvis_angle_x) ? ja.pelvis_angle_x : 0.5 * Math.acos(Math.max(-1, Math.min(1, V.dot(yT, UP)))) * 180 / Math.PI;
   const y0 = orth(UP, zP), yP = rotAbout(y0, zP, -tilt * D2R);
   const pel = { y: yP }; pel.z = orth(zP, yP); pel.x = V.cross(pel.y, pel.z);
-  const sT = sc.th, cs = sc.cs, csf = sc.csf;
+  const sTW = sc.thW, sTY = sc.thY, cs = sc.cs, csf = sc.csf;
 
-  out.thorax = { O: Pd, F: th, S: [sT, sT, sT] };
-  out.pelvis = { O: mh, F: pel, S: [sc.pel, sc.pel, Math.max(0.88 * sc.pel, Math.min(1.2 * sc.pel, sc.hipw))] };
+  out.thorax = { O: Pd, F: th, S: [sTW, sTY, sTW] };
+  out.pelvis = { O: mh, F: pel, S: [sc.pel, sc.pel, Math.max(0.92 * sc.pel, Math.min(1.08 * sc.pel, sc.hipw))] };
   const mc = segInfo.meshC7;
-  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sT), V.mul(th.y, mc[1] * sT)), V.mul(th.z, mc[2] * sT))), F: null, S: [sT, sT, sT] };
+  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sTW), V.mul(th.y, mc[1] * sTY)), V.mul(th.z, mc[2] * sTW))), F: null, S: [csf, csf, csf] };
   {
     const xt = th.x, xh = orth(fwd, th.y);
     const ang = Math.max(-1.3, Math.min(1.3, Math.atan2(V.dot(V.cross(xt, xh), th.y), V.dot(xt, xh))));
@@ -451,12 +474,12 @@ function pose(lm, ctx, ja, fi) {
       const F0 = place(nm, SPN_CI[nm]);
       const ny = V.dot(F0.y, tg) > 0.5 ? tg : F0.y, nz = orth(F0.z, ny);
       const F = { x: V.cross(ny, nz), y: ny, z: nz };
-      const sg = { O: null, F, S: [sT, sT, sT] };
+      const sg = { O: null, F, S: [sTW, sTY, sTW] };
       const pc = V.add(posH, wv(sg, off[i]));
       sg.O = V.sub(pc, wv(sg, loc(nm, sub3(pb(nm), SP.Ob[nm]))));
       out[nm] = sg;
     }
-    out.lumbar4.k = span / (spb * sT);
+    out.lumbar4.k = span / (spb * sTY);
   }
 
   const sigma = neutral || !E ? 0 : smooth01(E.fp100, E.mer, fi);
@@ -564,14 +587,16 @@ function pose(lm, ctx, ja, fi) {
     const ir0 = A.IR, pt0 = A.PT, ur0 = A.UR;
     let irS = ir0, ptS = pt0, urS = ur0;
     let scapO = q.sh;
+    const sSc = sTW;
     if (!neutral) {
       const tsL = mS.scap_ts || [-0.067, -0.025, S === 'R' ? -0.105 : 0.105];
       const aiL = mS.scap_ai || [-0.050, -0.133, S === 'R' ? -0.071 : 0.071];
       const mbL = [0.5 * (tsL[0] + aiL[0]), 0.5 * (tsL[1] + aiL[1]), 0.5 * (tsL[2] + aiL[2])];
-      const shTh = [V.dot(V.sub(q.sh, Pd), th.x) / sT, V.dot(V.sub(q.sh, Pd), th.y) / sT, V.dot(V.sub(q.sh, Pd), th.z) / sT];
+      const shTh = [V.dot(V.sub(q.sh, Pd), th.x) / sTW, V.dot(V.sub(q.sh, Pd), th.y) / sTY, V.dot(V.sub(q.sh, Pd), th.z) / sTW];
       const rc = ribEll.c, rr = ribEll.r;
       const ell = p => ((p[0] - rc[0]) / rr[0]) ** 2 + ((p[1] - rc[1]) / rr[1]) ** 2 + ((p[2] - rc[2]) / rr[2]) ** 2;
-      const mv = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2], R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
+      const sy = sSc / sTY;
+      const mv = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], (R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2]) * sy, R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
       const res6 = (ir, pt, ur) => {
         let Rm = M3.mul(M3.mul(M3.Ry(ir * D2R), M3.Rx(-ur * D2R)), M3.Rz(pt * D2R));
         if (S === 'L') Rm = M3.mirrorZ(Rm);
@@ -634,14 +659,14 @@ function pose(lm, ctx, ja, fi) {
       if (maxDef > 0 && wp) {
         const gx = (wp[0] - rc[0]) / (rr[0] * rr[0]), gy = (wp[1] - rc[1]) / (rr[1] * rr[1]), gz = (wp[2] - rc[2]) / (rr[2] * rr[2]);
         const gl = Math.hypot(gx, gy, gz) || 1;
-        const push = Math.min(0.028, maxDef * 0.068) * sT;
+        const push = Math.min(0.028, maxDef * 0.068) * sTW;
         const nx = gx / gl, ny = gy / gl, nz = gz / gl;
         scapO = V.add(q.sh, V.add(V.add(V.mul(th.x, nx * push), V.mul(th.y, ny * push)), V.mul(th.z, nz * push)));
       }
     }
     let dR = M3.mul(M3.mul(M3.Ry(irS * D2R), M3.Rx(-urS * D2R)), M3.Rz(ptS * D2R));
     if (S === 'L') dR = M3.mirrorZ(dR);
-    out[S + '_scap'] = { O: scapO, F: frameMul(th, dR), S: [sT, sT, sT] };
+    out[S + '_scap'] = { O: scapO, F: frameMul(th, dR), S: [sSc, sSc, sSc] };
     out[S + '_scapAng'] = { phi, UR: urS, IR: irS, PT: ptS };
 
     // ---- 鎖骨（SC → AC，以 th.y 為參考軸避免共線奇異） ----
@@ -649,7 +674,7 @@ function pose(lm, ctx, ja, fi) {
     const ACw = toWorld(out[S + '_scap'], bindLoc(S + '_scap', mS.AC));
     const dv = V.sub(ACw, SCw), dl = V.len(dv) || 1e-6;
     const cy = V.mul(dv, 1 / dl), cx = orth(th.y, cy);
-    out[S + '_clav'] = { O: SCw, F: { x: cx, y: cy, z: V.cross(cx, cy) }, S: [sT, Math.max(0.8, Math.min(1.25, dl / mS.lenC)), sT] };
+    out[S + '_clav'] = { O: SCw, F: { x: cx, y: cy, z: V.cross(cx, cy) }, S: [sTW, Math.max(0.8, Math.min(1.25, dl / mS.lenC)), sTW] };
 
     // ---- 前臂旋前（橈骨繞 Hr→Hu 軸旋轉） ----
     const manzi = neutral ? -90 : (isT ? pronManzi(fi, E) : LIT.pron.glove);

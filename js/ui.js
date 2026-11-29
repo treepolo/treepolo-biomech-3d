@@ -176,7 +176,7 @@ async function loadPitch(d, opt) {
   const idx = t => { let b = 0, bd = 1e9; for (let i = 0; i < N; i++) { const dd = Math.abs(fr[i].t - t); if (dd < bd) { bd = dd; b = i; } } return b; };
   const E = { pkh: idx(evT.pkh), fp10: idx(evT.fp_10), fp100: idx(evT.fp_100), mer: idx(evT.MER), br: idx(evT.BR), mir: idx(evT.MIR) };
   const h = detectHand(fr, E.pkh, E.fp100);
-  correctHips(fr, h.T);
+  correctHips(fr, h.T, MAN.meta);
   const sc = calcScales(fr, MAN.meta, h.T);
   const aMin = ankleMin(fr, h.T);
   const segInfo = { meshC7: MAN.meta.c7loc, spn: { C: {}, Ob: {}, Fb: {} } };
