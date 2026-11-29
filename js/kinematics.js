@@ -578,13 +578,20 @@ function pose(lm, ctx, ja, fi) {
         const e1 = ell(V.add(shTh, mv(Rm, tsL)));
         const e2 = ell(V.add(shTh, mv(Rm, aiL)));
         const e3 = ell(V.add(shTh, mv(Rm, mbL)));
-        const tgt = 1.08;
-        const pen = e => (e < 1.06 ? 5.0 : 1.8) * (e - tgt);
-        return [pen(e1), pen(e2), pen(e3), 0.15 * (ir - ir0) / 25, 0.18 * (pt - pt0) / 20, 0.22 * (ur - ur0) / 16];
+        // 實測後肋籠外表面（thoracic1..11）：TS 區 p98=1.39/max=1.40、AI 區 p98=1.31/max=1.345；bind 態 eTS=1.56, eAI=1.345
+        const pen = (e, lo, tgt) => (e < lo ? 6.0 : 1.6) * (e - tgt);
+        return [
+          pen(e1, 1.42, 1.48),
+          pen(e2, 1.30, 1.35),
+          pen(e3, 1.36, 1.41),
+          0.18 * (ir - ir0) / 25,
+          0.20 * (pt - pt0) / 20,
+          0.25 * (ur - ur0) / 16
+        ];
       };
-      const irLo = -45, irHi = 40;
-      const ptLo = -18, ptHi = 34;
-      const urLo = Math.max(-5, ur0 - 8), urHi = Math.min(48, ur0 + 16);
+      const irLo = -42, irHi = 38;
+      const ptLo = -16, ptHi = 32;
+      const urLo = Math.max(-5, ur0 - 8), urHi = Math.min(46, ur0 + 14);
       for (let it = 0; it < 14; it++) {
         const r = res6(irS, ptS, urS);
         const eps = 0.5;
@@ -597,7 +604,7 @@ function pose(lm, ctx, ja, fi) {
             for (let b = 0; b < 3; b++) H[a][b] += jk[a] * jk[b];
           }
         }
-        // 3x3 Cramer / Gaussian solve
+        // 3x3 Cramer solve
         const [h00, h01, h02] = H[0], [h10, h11, h12] = H[1], [h20, h21, h22] = H[2];
         const c00 = h11 * h22 - h12 * h21, c01 = -(h10 * h22 - h12 * h20), c02 = h10 * h21 - h11 * h20;
         const det = h00 * c00 + h01 * c01 + h02 * c02 || 1e-9;
@@ -611,16 +618,23 @@ function pose(lm, ctx, ja, fi) {
         urS = Math.max(urLo, Math.min(urHi, urS + Math.max(-8, Math.min(8, du))));
         if (Math.abs(di) < 0.05 && Math.abs(dp) < 0.05 && Math.abs(du) < 0.05) break;
       }
-      // 殘餘穿刺保護：若 MER 極限姿勢下內側緣仍略陷肋籠內，沿肋籠外法線微推（≤1.8 cm）避免骨頭插進胸腔
+      // 殘餘穿刺保護：若極限姿勢下內側緣/下角仍陷於後肋籠外表面內，沿肋籠外法線微推（≤2.8 cm）避免肩胛骨插進胸腔並拖垮斜方肌
       let Rm = M3.mul(M3.mul(M3.Ry(irS * D2R), M3.Rx(-urS * D2R)), M3.Rz(ptS * D2R));
       if (S === 'L') Rm = M3.mirrorZ(Rm);
-      const pts = [V.add(shTh, mv(Rm, tsL)), V.add(shTh, mv(Rm, aiL)), V.add(shTh, mv(Rm, mbL))];
-      let minE = 1e9, wp = null;
-      for (const p of pts) { const e = ell(p); if (e < minE) { minE = e; wp = p; } }
-      if (minE < 1.05 && wp) {
+      const pts = [
+        [V.add(shTh, mv(Rm, tsL)), 1.42],
+        [V.add(shTh, mv(Rm, aiL)), 1.30],
+        [V.add(shTh, mv(Rm, mbL)), 1.36]
+      ];
+      let maxDef = 0, wp = null;
+      for (const [p, lim] of pts) {
+        const def = lim - ell(p);
+        if (def > maxDef) { maxDef = def; wp = p; }
+      }
+      if (maxDef > 0 && wp) {
         const gx = (wp[0] - rc[0]) / (rr[0] * rr[0]), gy = (wp[1] - rc[1]) / (rr[1] * rr[1]), gz = (wp[2] - rc[2]) / (rr[2] * rr[2]);
         const gl = Math.hypot(gx, gy, gz) || 1;
-        const push = Math.min(0.018, (1.05 - minE) * 0.065) * sT;
+        const push = Math.min(0.028, maxDef * 0.068) * sT;
         const nx = gx / gl, ny = gy / gl, nz = gz / gl;
         scapO = V.add(q.sh, V.add(V.add(V.mul(th.x, nx * push), V.mul(th.y, ny * push)), V.mul(th.z, nz * push)));
       }
