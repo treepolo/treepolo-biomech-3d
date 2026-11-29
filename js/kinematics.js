@@ -556,39 +556,79 @@ function pose(lm, ctx, ja, fi) {
     out[S + '_ulna'] = { O: q.el, F: ul, S: [cs, sAf, cs] };
     out[S + '_elbowFlex'] = Math.acos(Math.max(-1, Math.min(1, V.dot(ua, wa)))) * 180 / Math.PI;
 
-    // ---- 肩胛骨：2-DOF 肩胛-胸廓橢球貼合約束（使用 Z-Anatomy 精測 TS/AI 與肋籠橢球） ----
+    // ---- 肩胛骨：正則化 3-DOF 肩胛-胸廓橢球貼合（IR/PT/UR 生理限幅＋防穿胸腔重罰＋溫和貼面，杜絕 MER 時內緣插肋骨或下角翹飛） ----
     const ay = V.dot(ua, th.y);
     const phi = Math.acos(Math.max(-1, Math.min(1, -ay))) / D2R;
     const sg = isT ? sigma : 0;
     const A = scapAngles(phi, sg);
-    let irS = A.IR, ptS = A.PT;
+    const ir0 = A.IR, pt0 = A.PT, ur0 = A.UR;
+    let irS = ir0, ptS = pt0, urS = ur0;
+    let scapO = q.sh;
     if (!neutral) {
       const tsL = mS.scap_ts || [-0.067, -0.025, S === 'R' ? -0.105 : 0.105];
       const aiL = mS.scap_ai || [-0.050, -0.133, S === 'R' ? -0.071 : 0.071];
+      const mbL = [0.5 * (tsL[0] + aiL[0]), 0.5 * (tsL[1] + aiL[1]), 0.5 * (tsL[2] + aiL[2])];
       const shTh = [V.dot(V.sub(q.sh, Pd), th.x) / sT, V.dot(V.sub(q.sh, Pd), th.y) / sT, V.dot(V.sub(q.sh, Pd), th.z) / sT];
       const rc = ribEll.c, rr = ribEll.r;
       const ell = p => ((p[0] - rc[0]) / rr[0]) ** 2 + ((p[1] - rc[1]) / rr[1]) ** 2 + ((p[2] - rc[2]) / rr[2]) ** 2;
       const mv = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2], R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
-      const ev = (ir, pt) => {
-        let Rm = M3.mul(M3.mul(M3.Ry(ir * D2R), M3.Rx(-A.UR * D2R)), M3.Rz(pt * D2R));
+      const res6 = (ir, pt, ur) => {
+        let Rm = M3.mul(M3.mul(M3.Ry(ir * D2R), M3.Rx(-ur * D2R)), M3.Rz(pt * D2R));
         if (S === 'L') Rm = M3.mirrorZ(Rm);
-        return [ell(V.add(shTh, mv(Rm, tsL))) - 1.01, ell(V.add(shTh, mv(Rm, aiL))) - 1.01];
+        const e1 = ell(V.add(shTh, mv(Rm, tsL)));
+        const e2 = ell(V.add(shTh, mv(Rm, aiL)));
+        const e3 = ell(V.add(shTh, mv(Rm, mbL)));
+        const tgt = 1.08;
+        const pen = e => (e < 1.06 ? 5.0 : 1.8) * (e - tgt);
+        return [pen(e1), pen(e2), pen(e3), 0.15 * (ir - ir0) / 25, 0.18 * (pt - pt0) / 20, 0.22 * (ur - ur0) / 16];
       };
-      for (let it = 0; it < 8; it++) {
-        const [r1, r2] = ev(irS, ptS);
-        if (Math.abs(r1) < 1e-3 && Math.abs(r2) < 1e-3) break;
-        const eps = 0.5, [r1i, r2i] = ev(irS + eps, ptS), [r1p, r2p] = ev(irS, ptS + eps);
-        const j11 = (r1i - r1) / eps, j12 = (r1p - r1) / eps, j21 = (r2i - r2) / eps, j22 = (r2p - r2) / eps, lam = 0.002;
-        const a11 = j11 * j11 + j21 * j21 + lam, a12 = j11 * j12 + j21 * j22, a22 = j12 * j12 + j22 * j22 + lam;
-        const b1 = -(j11 * r1 + j21 * r2), b2 = -(j12 * r1 + j22 * r2), det = a11 * a22 - a12 * a12 || 1e-9;
-        irS = Math.max(-55, Math.min(55, irS + (a22 * b1 - a12 * b2) / det));
-        ptS = Math.max(-30, Math.min(45, ptS + (a11 * b2 - a12 * b1) / det));
+      const irLo = -45, irHi = 40;
+      const ptLo = -18, ptHi = 34;
+      const urLo = Math.max(-5, ur0 - 8), urHi = Math.min(48, ur0 + 16);
+      for (let it = 0; it < 14; it++) {
+        const r = res6(irS, ptS, urS);
+        const eps = 0.5;
+        const j = [res6(irS + eps, ptS, urS), res6(irS, ptS + eps, urS), res6(irS, ptS, urS + eps)];
+        const H = [[0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.02]], g = [0, 0, 0];
+        for (let k = 0; k < 6; k++) {
+          const jk = [(j[0][k] - r[k]) / eps, (j[1][k] - r[k]) / eps, (j[2][k] - r[k]) / eps];
+          for (let a = 0; a < 3; a++) {
+            g[a] -= jk[a] * r[k];
+            for (let b = 0; b < 3; b++) H[a][b] += jk[a] * jk[b];
+          }
+        }
+        // 3x3 Cramer / Gaussian solve
+        const [h00, h01, h02] = H[0], [h10, h11, h12] = H[1], [h20, h21, h22] = H[2];
+        const c00 = h11 * h22 - h12 * h21, c01 = -(h10 * h22 - h12 * h20), c02 = h10 * h21 - h11 * h20;
+        const det = h00 * c00 + h01 * c01 + h02 * c02 || 1e-9;
+        const c10 = -(h01 * h22 - h02 * h21), c11 = h00 * h22 - h02 * h20, c12 = -(h00 * h21 - h01 * h20);
+        const c20 = h01 * h12 - h02 * h11, c21 = -(h00 * h12 - h02 * h10), c22 = h00 * h11 - h01 * h10;
+        const di = (c00 * g[0] + c10 * g[1] + c20 * g[2]) / det;
+        const dp = (c01 * g[0] + c11 * g[1] + c21 * g[2]) / det;
+        const du = (c02 * g[0] + c12 * g[1] + c22 * g[2]) / det;
+        irS = Math.max(irLo, Math.min(irHi, irS + Math.max(-10, Math.min(10, di))));
+        ptS = Math.max(ptLo, Math.min(ptHi, ptS + Math.max(-10, Math.min(10, dp))));
+        urS = Math.max(urLo, Math.min(urHi, urS + Math.max(-8, Math.min(8, du))));
+        if (Math.abs(di) < 0.05 && Math.abs(dp) < 0.05 && Math.abs(du) < 0.05) break;
+      }
+      // 殘餘穿刺保護：若 MER 極限姿勢下內側緣仍略陷肋籠內，沿肋籠外法線微推（≤1.8 cm）避免骨頭插進胸腔
+      let Rm = M3.mul(M3.mul(M3.Ry(irS * D2R), M3.Rx(-urS * D2R)), M3.Rz(ptS * D2R));
+      if (S === 'L') Rm = M3.mirrorZ(Rm);
+      const pts = [V.add(shTh, mv(Rm, tsL)), V.add(shTh, mv(Rm, aiL)), V.add(shTh, mv(Rm, mbL))];
+      let minE = 1e9, wp = null;
+      for (const p of pts) { const e = ell(p); if (e < minE) { minE = e; wp = p; } }
+      if (minE < 1.05 && wp) {
+        const gx = (wp[0] - rc[0]) / (rr[0] * rr[0]), gy = (wp[1] - rc[1]) / (rr[1] * rr[1]), gz = (wp[2] - rc[2]) / (rr[2] * rr[2]);
+        const gl = Math.hypot(gx, gy, gz) || 1;
+        const push = Math.min(0.018, (1.05 - minE) * 0.065) * sT;
+        const nx = gx / gl, ny = gy / gl, nz = gz / gl;
+        scapO = V.add(q.sh, V.add(V.add(V.mul(th.x, nx * push), V.mul(th.y, ny * push)), V.mul(th.z, nz * push)));
       }
     }
-    let dR = M3.mul(M3.mul(M3.Ry(irS * D2R), M3.Rx(-A.UR * D2R)), M3.Rz(ptS * D2R));
+    let dR = M3.mul(M3.mul(M3.Ry(irS * D2R), M3.Rx(-urS * D2R)), M3.Rz(ptS * D2R));
     if (S === 'L') dR = M3.mirrorZ(dR);
-    out[S + '_scap'] = { O: q.sh, F: frameMul(th, dR), S: [sT, sT, sT] };
-    out[S + '_scapAng'] = { phi, UR: A.UR, IR: irS, PT: ptS };
+    out[S + '_scap'] = { O: scapO, F: frameMul(th, dR), S: [sT, sT, sT] };
+    out[S + '_scapAng'] = { phi, UR: urS, IR: irS, PT: ptS };
 
     // ---- 鎖骨（SC → AC，以 th.y 為參考軸避免共線奇異） ----
     const SCw = toWorld(out.thorax, bindLoc('thorax', mS.SC));
