@@ -465,7 +465,10 @@ function renderInfo() {
     $('m-orig').textContent = segzh(MAN.segs[pA[0]].n) + '｜' + loc(pA.slice(1));
     $('m-ins').textContent = segzh(MAN.segs[pB[0]].n) + '｜' + loc(pB.slice(1));
     const via = mtu.slice(1, -1).map(p => segzh(MAN.segs[p[0]].n));
-    $('m-via').textContent = via.length ? via.join(' → ') : '（起止點直連；視覺採 DQS 雙四元數平滑蒙皮）';
+    const JZH = { hip: '髖', knee: '膝', sh: '肩', el: '肘', ank: '踝' };
+    const DZH = { post: '後側', ant: '前側', sup: '上側', latpost: '後外側', infpost: '後下側' };
+    const wTxt = t.mtuWraps ? t.mtuWraps.map(w => `${JZH[w.j] || w.j}${DZH[w.dir] || ''}圓柱繞行`).join(' ＋ ') : '';
+    $('m-via').textContent = [via.join(' → '), wTxt].filter(Boolean).join('；') || '（起止點直連；視覺採 DQS 雙四元數平滑蒙皮）';
     const hasT = !!m.hasT;
     const lines = [`形狀：Z-Anatomy 真實解剖網格（${m.nv} 頂點 / ${m.nf} 面${hasT ? '，含真實解剖肌腱段' : ''}），Scale-then-DQS 雙四元數蒙皮；長度由獨立解耦的解剖 MTU 路徑計算。`];
     if (t.litTags.length) lines.push('◇ ' + t.litTags.join('；') + '：此長度含文獻估計的運動，不是實測。');
