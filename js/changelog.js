@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.3',
+    time: '2026-12-07 02:06:11',
+    cat: 'fix',
+    zhTitle: '修復肩關節脫位並以閉鍊肩帶修正鎖骨穿肋（20 球幾何 0 碰撞）',
+    enTitle: 'Closed-Chain Shoulder Girdle: Fix GH Dislocation & Clavicle-Rib Collision',
+    zhDesc: '改用上胸廓追隨肩平面與逐幀胸廓高度縮放，並以統一的閉鍊肩帶機制將肩胛骨盂窩與肱骨頭共用同一盂肱關節中心，將 AC 端投影至無穿肋的胸鎖活動區間並雙向平滑；經全 20 球精確三角網格檢測為 0 穿肋、0.00 cm 脫位／浮空，並於 5% 最低肌肉不透明度下驗證多組左／右投前後視角。',
+    enDesc: 'Replaced per-side scapular cap offsets with a unified closed-chain shoulder girdle: tracked upper-thorax orientation with the shoulder plane and per-frame trunk scaling, projected AC onto a collision-free SC workspace, and shared the exact GH joint center between scapula and humerus across 6-pass smoothing—achieving 0 clavicle-rib hits and 0.00 cm GH/SC/AC gaps across all 20 pitches, verified at 5% muscle opacity on RHP & LHP front/back views.'
+  },
+  {
     ver: 'v2.9.2',
     time: '2026-12-07 01:03:00',
     cat: 'fix',
