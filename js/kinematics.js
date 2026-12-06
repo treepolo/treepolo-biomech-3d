@@ -627,7 +627,7 @@ function pose(lm, ctx, ja, fi) {
         ];
       };
       const irLo = -42, irHi = 40;
-      const ptLo = -14, ptHi = 30;
+      const ptLo = -14, ptHi = 22;
       for (let it = 0; it < 12; it++) {
         const r = res5(irS, ptS);
         const eps = 0.5, ri = res5(irS + eps, ptS), rp = res5(irS, ptS + eps);
@@ -643,7 +643,7 @@ function pose(lm, ctx, ja, fi) {
         ptS = Math.max(ptLo, Math.min(ptHi, ptS + Math.max(-8, Math.min(8, dp))));
         if (Math.abs(di) < 0.03 && Math.abs(dp) < 0.03) break;
       }
-      // 殘餘穿刺保護：若極限姿勢下內側緣/下角仍陷於後肋籠外表面內，沿肋籠外法線微推（≤2.8 cm）
+      // 殘餘穿刺保護：兼顧肩胛內側緣/下角不插後肋＋鎖骨中點不穿第一肋
       let Rm = M3.mul(M3.mul(M3.Ry(irS * D2R), M3.Rx(-urS * D2R)), M3.Rz(ptS * D2R));
       if (S === 'L') Rm = M3.mirrorZ(Rm);
       const pts = [
@@ -659,9 +659,20 @@ function pose(lm, ctx, ja, fi) {
       if (maxDef > 0 && wp) {
         const gx = (wp[0] - rc[0]) / (rr[0] * rr[0]), gy = (wp[1] - rc[1]) / (rr[1] * rr[1]), gz = (wp[2] - rc[2]) / (rr[2] * rr[2]);
         const gl = Math.hypot(gx, gy, gz) || 1;
-        const push = Math.min(0.028, maxDef * 0.068) * sTW;
-        const nx = gx / gl, ny = gy / gl, nz = gz / gl;
-        pushLoc = [nx * push, ny * push, nz * push];
+        const push = Math.min(0.024, maxDef * 0.068) * sTW;
+        pushLoc = [gx / gl * push, gy / gl * push, gz / gl * push];
+      }
+      // 鎖骨第一肋避讓：檢查 SC→AC 中點是否接近/陷入上胸廓第一肋，若陷入則沿前上外側微抬肩峰（≤2.6 cm）避免鎖骨穿過第一肋
+      const scTh = bindLoc('thorax', mS.SC);
+      const acTh = V.add(shTh, mv(Rm, bindLoc(S + '_scap', mS.AC)));
+      const midC = [0.5 * (scTh[0] + acTh[0]), 0.5 * (scTh[1] + acTh[1]), 0.5 * (scTh[2] + acTh[2])];
+      const eClav = ell(midC);
+      if (eClav < 1.28) {
+        const lift = Math.min(0.026, (1.28 - eClav) * 0.065) * sTW;
+        const sgnZ = S === 'R' ? 1 : -1;
+        pushLoc = [pushLoc[0] + 0.45 * lift, pushLoc[1] + 0.85 * lift, pushLoc[2] + 0.30 * sgnZ * lift];
+      }
+      if (pushLoc[0] || pushLoc[1] || pushLoc[2]) {
         scapO = V.add(q.sh, V.add(V.add(V.mul(th.x, pushLoc[0]), V.mul(th.y, pushLoc[1])), V.mul(th.z, pushLoc[2])));
       }
     }
