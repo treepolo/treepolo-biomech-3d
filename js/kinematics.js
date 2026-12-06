@@ -114,84 +114,67 @@ function footZ(tib, th) {
 
 function footPre(fr, T, ctx) {
   const N = fr.length, out = {};
-  const thp = new Float64Array(N);
-  {
-    let pv = 0;
-    for (let i = 0; i < N; i++) {
-      const a = fr[i].lm.rear_hip, b = fr[i].lm.lead_hip;
-      let t = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      while (t - pv > Math.PI) t -= 2 * Math.PI;
-      while (t - pv < -Math.PI) t += 2 * Math.PI;
-      thp[i] = t; pv = t;
-    }
-  }
-  let offS = 0, offC = 0, offW = 0;
-  const raw = {};
   for (const S of ['R', 'L']) {
-    const th = new Float64Array(N), r = new Float64Array(N);
+    const th = new Float64Array(N), hh = new Float64Array(N), vxy = new Float64Array(N);
+    const cs = ctx.sc.csf;
     let prev = 0;
     for (let i = 0; i < N; i++) {
       const q = limbs(fr[i].lm, T)[S];
-      const u = V.norm(V.sub(q.knee, q.hip)), w = V.norm(V.sub(q.ankle, q.knee));
-      let n = V.cross(u, w); const sn = V.len(n); n = V.mul(V.norm(n), -1);
-      const hz = Math.hypot(n[0], n[1]);
-      let a = Math.atan2(n[1], n[0]);
-      while (a - prev > Math.PI) a -= 2 * Math.PI;
-      while (a - prev < -Math.PI) a += 2 * Math.PI;
+      const tb = ctx.tibF[S][i];
+      // 直接採用含實測髖內外旋（hipAxialZ）的小腿內外側軸 tib.z 水平投影，即使膝伸直也能精準追蹤內轉
+      const hz = Math.hypot(tb.z[0], tb.z[1]);
+      let a = hz > 0.15 ? Math.atan2(tb.z[1], tb.z[0]) : prev;
+      if (i > 0) {
+        while (a - prev > Math.PI) a -= 2 * Math.PI;
+        while (a - prev < -Math.PI) a += 2 * Math.PI;
+      }
       th[i] = a; prev = a;
-      r[i] = smooth01(0.12, 0.4, sn) * smooth01(0.35, 0.7, hz);
-      const g = r[i] * r[i] * r[i];
-      offS += g * Math.sin(a - thp[i]); offC += g * Math.cos(a - thp[i]); offW += g;
+      hh[i] = q.ankle[2] - (ctx.mz ? ctx.mz(q.ankle[0], q.ankle[1]) + ctx.fg[S].L0 * cs : ctx.aMin[S]);
+      const i0 = Math.max(0, i - 2), i1 = Math.min(N - 1, i + 2);
+      const q0 = limbs(fr[i0].lm, T)[S], q1 = limbs(fr[i1].lm, T)[S];
+      const dt = Math.max(1e-3, fr[i1].t - fr[i0].t);
+      vxy[i] = Math.hypot(q1.ankle[0] - q0.ankle[0], q1.ankle[1] - q0.ankle[1]) / dt;
     }
-    raw[S] = { th, r };
-  }
-  const off = offW > 1 ? Math.atan2(offS, offC) : 0;
-  for (const S of ['R', 'L']) {
-    const th = raw[S].th, r = raw[S].r, wf = new Float64Array(N);
-    for (let i = 0; i < N; i++) {
-      const q = limbs(fr[i].lm, T)[S];
-      const gz = ctx.mz ? ctx.mz(q.ankle[0], q.ankle[1]) + ctx.fg[S].L0 * ctx.sc.csf : ctx.aMin[S];
-      wf[i] = Math.max(0, Math.min(1, 1 - (q.ankle[2] - gz) / 0.12));
+    // 輕度零相位平滑 vxy 與 ths，濾除 360Hz 動捕高頻抖動
+    for (let k = 0; k < 3; k++) {
+      const v2 = Float64Array.from(vxy);
+      for (let i = 1; i < N - 1; i++) v2[i] = 0.25 * vxy[i - 1] + 0.5 * vxy[i] + 0.25 * vxy[i + 1];
+      vxy.set(v2);
     }
-    const sg = 8, ths = new Float64Array(N);
+    const sg = 5, ths = new Float64Array(N);
     for (let i = 0; i < N; i++) {
       let sw = 0, sa = 0;
       for (let j = Math.max(0, i - 3 * sg); j <= Math.min(N - 1, i + 3 * sg); j++) {
-        const g = Math.exp(-((j - i) * (j - i)) / (2 * sg * sg)) * r[j] * r[j];
+        const g = Math.exp(-((j - i) * (j - i)) / (2 * sg * sg));
         sw += g; sa += g * th[j];
       }
-      let pr = thp[i] + off;
-      pr += 2 * Math.PI * Math.round(((sw > 1e-6 ? sa / sw : pr) - pr) / (2 * Math.PI));
-      ths[i] = (sa + 0.4 * pr) / (sw + 0.4);
+      ths[i] = sa / (sw || 1);
     }
-    let w1 = Array.from(wf);
-    for (let k = 0; k < 3; k++) {
-      const w2 = w1.slice();
-      for (let i = 1; i < N - 1; i++) w2[i] = 0.25 * w1[i - 1] + 0.5 * w1[i] + 0.25 * w1[i + 1];
-      w1 = w2;
-    }
-    const hh = new Float64Array(N);
-    for (let i = 0; i < N; i++) {
-      const q = limbs(fr[i].lm, T)[S];
-      hh[i] = q.ankle[2] - (ctx.mz ? ctx.mz(q.ankle[0], q.ankle[1]) + ctx.fg[S].L0 * ctx.sc.csf : ctx.aMin[S]);
-    }
+    // 朝向鎖定：僅在「貼地 (hh < 4.5cm) 且靜止 (vxy < 0.25 m/s)」時鎖定；後腳一開始離板/拖腳移動立刻解鎖隨小腿自然內轉！
     const cm = new Uint8Array(N);
-    { let on = false; for (let i = 0; i < N; i++) { if (!on && hh[i] < 0.05) on = true; else if (on && hh[i] > 0.09) on = false; cm[i] = on ? 1 : 0; } }
+    {
+      let on = false;
+      for (let i = 0; i < N; i++) {
+        if (!on && hh[i] < 0.045 && vxy[i] < 0.25) on = true;
+        else if (on && (hh[i] > 0.075 || vxy[i] > 0.40)) on = false;
+        cm[i] = on ? 1 : 0;
+      }
+    }
     const yc = new Float64Array(N), has = new Uint8Array(N);
     for (let i = 0; i < N;) {
       if (!cm[i]) { i++; continue; }
       let j = i; while (j < N && cm[j]) j++;
       if (j - i >= 8) {
-        let sw = 0, sa = 0, s0 = 0, a0 = 0;
-        for (let k = i; k < j; k++) { a0 += ths[k]; s0++; if (k < i + 36) { const g = r[k] * r[k]; sw += g; sa += g * th[k]; } }
-        const c = sw > 0.5 ? sa / sw : a0 / s0;
-        for (let k = Math.max(0, i - 12); k < Math.min(N, j + 12); k++) { yc[k] = c; has[k] = 1; }
+        let s0 = 0, a0 = 0;
+        for (let k = i; k < Math.min(j, i + 36); k++) { a0 += ths[k]; s0++; }
+        const c = a0 / (s0 || 1);
+        for (let k = Math.max(0, i - 10); k < Math.min(N, j + 10); k++) { yc[k] = c; has[k] = 1; }
       }
       i = j;
     }
     let cw = new Float64Array(N);
     for (let i = 0; i < N; i++) cw[i] = cm[i] && has[i] ? 1 : 0;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 6; k++) {
       const c2 = Float64Array.from(cw);
       for (let i = 1; i < N - 1; i++) c2[i] = 0.25 * cw[i - 1] + 0.5 * cw[i] + 0.25 * cw[i + 1];
       cw = c2;
@@ -201,28 +184,42 @@ function footPre(fr, T, ctx) {
       let d = has[i] ? yc[i] - ths[i] : 0;
       d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
       thf[i] = ths[i] + cw[i] * d;
-      wff[i] = Math.max(w1[i], cw[i]);
+      wff[i] = cw[i];
     }
-    const cs = ctx.sc.csf, G = ctx.fg[S], GMIN = -1.1, GMAX = 1.5, DG = 0.05, K = Math.round((GMAX - GMIN) / DG) + 1, REST = 0.35;
+
+    // 生理限幅踝角 DP：背屈 ≤ 26° (-0.45 rad)、蹠屈 ≤ 50° (+0.88 rad)、空中自然微蹠屈 +7° (+0.12 rad)
+    const G = ctx.fg[S], GMIN = -0.45, GMAX = 0.88, DG = 0.035, K = Math.round((GMAX - GMIN) / DG) + 1, REST = 0.12;
     const pts = G.n3, np = pts.length, tps = G.tp.filter((_, j) => j % 3 === 0), nt = tps.length;
-    const wc = new Float64Array(N);
-    for (let i = 0; i < N; i++) wc[i] = 1 - smooth01(0.05, 0.11, hh[i]);
+    const heelPts = pts.filter(p => p[0] < 0.01), forePts = pts.filter(p => p[0] >= 0.01);
+    const hUse = heelPts.length ? heelPts : pts, fUse = forePts.length ? forePts : pts;
+
     const cost = new Float64Array(N * K);
     for (let i = 0; i < N; i++) {
       const q = limbs(fr[i].lm, T)[S], tb = ctx.tibF[S][i], yk = tb.y, zf = footZ(tb, thf[i]);
       const B = frm(yk, zf);
+      // 純實測物理權重：踩穩平貼 (wFlat) vs 貼地拖行允許腳跟離地 (wDrag) vs 懸空 (wAir)
+      const wFlat = (1 - smooth01(0.035, 0.065, hh[i])) * (1 - smooth01(0.25, 0.55, vxy[i]));
+      const wDrag = (1 - smooth01(0.04, 0.10, hh[i])) * smooth01(0.20, 0.50, vxy[i]) * (1 - smooth01(0.95, 1.65, vxy[i]));
+      const wAir = Math.max(0, 1 - wFlat - wDrag);
       for (let k = 0; k < K; k++) {
         const a = GMIN + k * DG, c = Math.cos(a), sn = Math.sin(a);
         const fx = [B.x[0] * c - B.y[0] * sn, B.x[1] * c - B.y[1] * sn, B.x[2] * c - B.y[2] * sn];
         const fy = [B.y[0] * c + B.x[0] * sn, B.y[1] * c + B.x[1] * sn, B.y[2] * c + B.x[2] * sn];
         const fz = B.z;
-        let m = 1e9;
-        for (let j = 0; j < np; j++) {
-          const p = pts[j];
+        let mH = 1e9, mF = 1e9;
+        for (let j = 0; j < hUse.length; j++) {
+          const p = hUse[j];
           const x = q.ankle[0] + cs * (fx[0] * p[0] + fy[0] * p[1] + fz[0] * p[2]);
           const y = q.ankle[1] + cs * (fx[1] * p[0] + fy[1] * p[1] + fz[1] * p[2]);
           const z = q.ankle[2] + cs * (fx[2] * p[0] + fy[2] * p[1] + fz[2] * p[2]);
-          const d = z - ctx.mz(x, y); if (d < m) m = d;
+          const d = z - ctx.mz(x, y); if (d < mH) mH = d;
+        }
+        for (let j = 0; j < fUse.length; j++) {
+          const p = fUse[j];
+          const x = q.ankle[0] + cs * (fx[0] * p[0] + fy[0] * p[1] + fz[0] * p[2]);
+          const y = q.ankle[1] + cs * (fx[1] * p[0] + fy[1] * p[1] + fz[1] * p[2]);
+          const z = q.ankle[2] + cs * (fx[2] * p[0] + fy[2] * p[1] + fz[2] * p[2]);
+          const d = z - ctx.mz(x, y); if (d < mF) mF = d;
         }
         let mt = 1e9;
         for (let j = 0; j < nt; j++) {
@@ -232,11 +229,19 @@ function footPre(fr, T, ctx) {
           const z = q.ankle[2] + cs * (fx[2] * p[0] + fy[2] * p[1] + fz[2] * p[2]);
           const d = z - ctx.mz(x, y); if (d < mt) mt = d;
         }
-        const dt = Math.max(0, -mt), pen = Math.max(0, -m - 0.003), lift = Math.max(0, m);
-        cost[i * K + k] = 8 * (dt / 0.05) ** 2 + 10 * (pen / 0.005) ** 2 + wc[i] * (lift / 0.015) ** 2 + (1 - wc[i]) * 8 * (a - REST) ** 2;
+        const mMin = Math.min(mH, mF);
+        const dt = Math.max(0, -mt), pen = Math.max(0, -mMin - 0.003);
+        const flatCost = (Math.max(0, mH) / 0.018) ** 2 + (Math.max(0, mF) / 0.018) ** 2;
+        const dragCost = (Math.max(0, mF) / 0.022) ** 2; // 拖腳期只讓前掌/腳尖貼地，不強壓腳跟！
+        cost[i * K + k] =
+          8 * (dt / 0.05) ** 2 +
+          14 * (pen / 0.005) ** 2 +
+          wFlat * flatCost +
+          wDrag * dragCost +
+          (wAir * 10 + 0.6) * (a - REST) ** 2;
       }
     }
-    const JM = 2, LAMB = 0.5, ACC = new Float64Array(N * K), BP = new Int16Array(N * K);
+    const JM = 2, LAMB = 1.6, ACC = new Float64Array(N * K), BP = new Int16Array(N * K);
     for (let k = 0; k < K; k++) ACC[k] = cost[k];
     for (let i = 1; i < N; i++) for (let k = 0; k < K; k++) {
       let best = 1e18, bj = k;
