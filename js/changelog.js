@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.4',
+    time: '2026-12-07 02:15:27',
+    cat: 'improve',
+    zhTitle: '還原 v2.7 肩胛／鎖骨姿勢並保留跨幀去抖動平滑',
+    enTitle: 'Restore v2.7 Scapula & Clavicle Pose with Zero-Phase Anti-Jitter Smoothing',
+    zhDesc: '將胸廓、肩胛骨與鎖骨運動學完整還原至 v2.7（fa37995）版本，不改動原始肩胛與鎖骨位置，僅保留肩胛角度與防穿刺微移的 6 次零相位跨幀平滑以消除高頻抖動，並保留更新日誌視窗。',
+    enDesc: 'Restored thorax, scapula, and clavicle kinematics to v2.7 (fa37995) without altering shoulder girdle poses, keeping only 6-pass zero-phase temporal smoothing on scapula angles/push offsets to eliminate high-frequency jitter while preserving the changelog modal.'
+  },
+  {
     ver: 'v2.9.3',
     time: '2026-12-07 02:06:11',
     cat: 'fix',
