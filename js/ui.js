@@ -221,6 +221,7 @@ async function loadPitch(d, opt) {
     }
     poses = []; for (let i = 0; i < N; i++) poses.push(pose(fr[i].lm, ctx, fr[i].jc || fr[i].ja, i));
   }
+  smoothScaps(poses, ctx);
   const nl = neutralLm(MAN.meta, sc, h.T), nAnk = Math.min(nl.rear_ankle_jc[2], nl.lead_ankle_jc[2]);
   const pn = pose(nl, { T: h.T, sc, aMin: { R: nAnk, L: nAnk }, fwd: [1, 0, 0], segInfo, E: null, meta: MAN.meta, pronSign: ps, neutral: true }, null, 0);
   await pr(0.27, '計算 DQS 雙四元數變換…');
