@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.1',
+    time: '2026-12-07 00:28:00',
+    cat: 'fix',
+    zhTitle: '全面修正鎖骨穿入第 1～2 肋問題（驗證全部 20 顆左右投）',
+    enTitle: 'Fix Clavicle Piercing 1st–2nd Ribs Across All 20 Pitchers',
+    zhDesc: '改以鎖骨真實 S 型中心線 4 點檢核上胸廓第 1～4 肋外表面，並結合肩胛骨防內縮耦合與胸鎖關節微幅上抬，同步驗證全部 20 顆右投／左投資料，徹底消除跨步至最大外轉期間鎖骨切入第一肋的問題。',
+    enDesc: 'Replaced single-midpoint rib checks with a 4-point S-curve clavicle centerline check against the true 1st–4th rib envelope, coupled with medial-retraction scapula guard and slight SC elevation—verified across all 20 RHP & LHP pitches.'
+  },
+  {
     ver: 'v2.9',
     time: '2026-12-06 23:40:00',
     cat: 'feat',
