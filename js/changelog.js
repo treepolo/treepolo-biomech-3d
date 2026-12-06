@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.2',
+    time: '2026-12-07 01:03:00',
+    cat: 'fix',
+    zhTitle: '徹底消除鎖骨穿過第 1～2 肋與兩端浮空（前／後多角度驗證）',
+    enTitle: 'Eliminate Clavicle Rib Piercing & SC/AC Floating (Multi-Angle Verified)',
+    zhDesc: '胸廓高度改為逐幀追蹤實測軀幹壓縮，移除胸鎖／肩鎖端浮空偏移使兩端 100% 緊貼關節面，並以 100% 包覆第 1～4 肋的嚴格錐面與 5 點 S 型中心線避讓，於最低肌肉不透明度（5%）前後多角度驗證右投與左投皆不再穿肋。',
+    enDesc: 'Enabled per-frame thorax height tracking, removed floating SC/AC offsets so both ends stay 100% anchored, and enforced a strict 100%-enclosing 1st–4th rib envelope with 5-point S-curve checks—verified from front & back angles at 5% muscle opacity across RHP & LHP.'
+  },
+  {
     ver: 'v2.9.1',
     time: '2026-12-07 00:28:00',
     cat: 'fix',

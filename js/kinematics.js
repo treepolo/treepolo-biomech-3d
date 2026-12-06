@@ -431,11 +431,12 @@ function pose(lm, ctx, ja, fi) {
   const y0 = orth(UP, zP), yP = rotAbout(y0, zP, -tilt * D2R);
   const pel = { y: yP }; pel.z = orth(zP, yP); pel.x = V.cross(pel.y, pel.z);
   const sTW = sc.thW, sTY = sc.thY, cs = sc.cs, csf = sc.csf, sHd = sc.hd;
+  const sTYf = neutral ? sTY : Math.max(0.86 * sTY, Math.min(1.06 * sTY, V.len(V.sub(Pp, Pd)) / (meta.thlen || 0.29)));
 
-  out.thorax = { O: Pd, F: th, S: [sTW, sTY, sTW] };
+  out.thorax = { O: Pd, F: th, S: [sTW, sTYf, sTW] };
   out.pelvis = { O: mh, F: pel, S: [sc.pel, sc.pel, Math.max(0.88 * sc.pel, Math.min(1.02 * sc.pel, sc.hipw))] };
   const mc = segInfo.meshC7;
-  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sTW), V.mul(th.y, mc[1] * sc.th)), V.mul(th.z, mc[2] * sTW))), F: null, S: [sHd, sHd, sHd] };
+  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sTW), V.mul(th.y, mc[1] * sTYf)), V.mul(th.z, mc[2] * sTW))), F: null, S: [sHd, sHd, sHd] };
   {
     const xt = th.x, xh = orth(fwd, th.y);
     const ang = Math.max(-1.3, Math.min(1.3, Math.atan2(V.dot(V.cross(xt, xh), th.y), V.dot(xt, xh))));
@@ -601,10 +602,10 @@ function pose(lm, ctx, ja, fi) {
       const tsL = mS.scap_ts || [-0.067, -0.025, S === 'R' ? -0.105 : 0.105];
       const aiL = mS.scap_ai || [-0.050, -0.133, S === 'R' ? -0.071 : 0.071];
       const mbL = [0.5 * (tsL[0] + aiL[0]), 0.5 * (tsL[1] + aiL[1]), 0.5 * (tsL[2] + aiL[2])];
-      const shTh = [V.dot(V.sub(q.sh, Pd), th.x) / sTW, V.dot(V.sub(q.sh, Pd), th.y) / sTY, V.dot(V.sub(q.sh, Pd), th.z) / sTW];
+      const shTh = [V.dot(V.sub(q.sh, Pd), th.x) / sTW, V.dot(V.sub(q.sh, Pd), th.y) / sTYf, V.dot(V.sub(q.sh, Pd), th.z) / sTW];
       const rc = ribEll.c, rr = ribEll.r;
       const ell = p => ((p[0] - rc[0]) / rr[0]) ** 2 + ((p[1] - rc[1]) / rr[1]) ** 2 + ((p[2] - rc[2]) / rr[2]) ** 2;
-      const sy = sSc / sTY;
+      const sy = sSc / sTYf;
       const mv = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], (R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2]) * sy, R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
       // C∞ 平滑不對稱懲罰（消除 e=lo 硬折點造成的 6°~9° 彈跳抖動）
       const pen = (e, lo, tgt) => {
@@ -676,28 +677,19 @@ function pose(lm, ctx, ja, fi) {
       }
       const acTh0 = V.add(shTh, mv(Rm, acLocS));
       const clv = solveClavClear(scTh, acTh0, S, mS.lenC);
-      const dAcW = [clv.dAc[0] * sTW, clv.dAc[1] * sTY, clv.dAc[2] * sTW];
+      const dAcW = [clv.dAc[0] * sTW, clv.dAc[1] * sTYf, clv.dAc[2] * sTW];
       const dAcL = Math.hypot(dAcW[0], dAcW[1], dAcW[2]);
-      // 肩胛骨隨鎖骨外展／上抬（上限 5.5 cm），鎖骨外側端緊貼肩峰（殘餘 ≤ 1.6 cm 在肩峰關節面內）
-      const scCap = 0.055 * sTW;
+      // 鎖骨兩端（胸鎖 SC 與肩鎖 AC）維持 100% 緊貼不浮空；由肩胛骨平順跟隨避開第 1～2 肋
+      const scCap = 0.095 * sTW;
       const scFrac = dAcL > 1e-6 ? Math.min(1, scCap / dAcL) : 0;
       if (scFrac > 0) {
         pushLoc = [pushLoc[0] + dAcW[0] * scFrac, pushLoc[1] + dAcW[1] * scFrac, pushLoc[2] + dAcW[2] * scFrac];
       }
-      const remL = dAcL * (1 - scFrac);
-      const offCap = 0.016 * sTW;
-      const offK = remL > 1e-6 ? Math.min(1, offCap / remL) * (1 - scFrac) : 0;
-      out[S + '_clavOff'] = [dAcW[0] * offK, dAcW[1] * offK, dAcW[2] * offK];
-      // 胸鎖關節 (SC) 鞍狀關節盤前上微浮（≤ 1.4 cm，仍緊貼胸骨柄切跡），確保鎖骨內中段完全越過第 1 肋
-      const scLift = Math.min(0.014, dAcL * 0.18) * sTW;
-      out[S + '_scOff'] = [0.55 * scLift, 0.84 * scLift, 0];
       if (pushLoc[0] || pushLoc[1] || pushLoc[2]) {
         scapO = V.add(q.sh, V.add(V.add(V.mul(th.x, pushLoc[0]), V.mul(th.y, pushLoc[1])), V.mul(th.z, pushLoc[2])));
       }
       out[S + '_urEff'] = urEff;
     } else {
-      out[S + '_clavOff'] = [0, 0, 0];
-      out[S + '_scOff'] = [0, 0, 0];
       out[S + '_urEff'] = urS;
     }
     const urFinal = out[S + '_urEff'];
@@ -707,8 +699,8 @@ function pose(lm, ctx, ja, fi) {
     out[S + '_scapAng'] = { phi, UR: urFinal, IR: irS, PT: ptS };
     out[S + '_scapPush'] = pushLoc;
 
-    // ---- 鎖骨（SC → AC，水平自然 S 彎＋第 1 肋避讓） ----
-    out[S + '_clav'] = buildClavSeg(out.thorax, out[S + '_scap'], S, mS, sTW, out[S + '_clavOff'], out[S + '_scOff']);
+    // ---- 鎖骨（SC → AC，兩端零浮空＋嚴格避開第 1～2 肋） ----
+    out[S + '_clav'] = buildClavSeg(out.thorax, out[S + '_scap'], S, mS, sTW);
 
     // ---- 前臂旋前（橈骨繞 Hr→Hu 軸旋轉） ----
     const manzi = neutral ? -90 : (isT ? pronManzi(fi, E) : LIT.pron.glove);
@@ -829,27 +821,28 @@ function segMats(po, man) {
   return { A, dq, scM };
 }
 
-/* ===== 鎖骨上胸廓（第 1～4 肋）避讓與解剖後軸轉 ===== */
+/* ===== 鎖骨上胸廓（第 1～4 肋）嚴格避讓（兩端零浮空） ===== */
 const CLAV_S_PTS = [
-  [0.39, 0.003,  0.0165],
+  [0.28, 0.006,  0.0185],
+  [0.42, 0.003,  0.0155],
   [0.58, 0.004,  0.0021],
-  [0.78, 0.001, -0.0164],
-  [0.94, 0.000, -0.0111]
+  [0.76, 0.001, -0.0164],
+  [0.92, 0.000, -0.0115]
 ];
 
 function upperRibMetric(p) {
   const x = p[0], y = p[1], z = p[2];
-  if (y >= 0.334) return 99;
-  const cx = -0.016 - 0.30 * Math.max(0, y - 0.20);
-  const rx = Math.max(0.038, 0.102 - 0.40 * Math.max(0, y - 0.20));
-  const rz = Math.max(0.052, 0.136 - 0.54 * Math.max(0, y - 0.19));
+  if (y >= 0.342) return 99;
+  const cx = -0.020 - 0.28 * Math.max(0, y - 0.19);
+  const rx = Math.max(0.044, 0.108 - 0.38 * Math.max(0, y - 0.19));
+  const rz = Math.max(0.062, 0.142 - 0.50 * Math.max(0, y - 0.18));
   return Math.hypot((x - cx) / rx, z / rz);
 }
 
 function solveClavClear(scN, acN, S, lenC) {
   const sgn = S === 'R' ? 1 : -1;
   let ac = [acN[0], acN[1], acN[2]];
-  for (let it = 0; it < 20; it++) {
+  for (let it = 0; it < 26; it++) {
     const dv = [ac[0] - scN[0], ac[1] - scN[1], ac[2] - scN[2]];
     const dl = Math.hypot(dv[0], dv[1], dv[2]) || 1e-6;
     const cy = [dv[0] / dl, dv[1] / dl, dv[2] / dl];
@@ -867,18 +860,17 @@ function solveClavClear(scN, acN, S, lenC) {
         scN[1] + dv[1] * t + cx[1] * ox + cz[1] * sz,
         scN[2] + dv[2] * t + cx[2] * ox + cz[2] * sz
       ];
-      if (p[1] >= 0.334) continue;
+      if (p[1] >= 0.342) continue;
       const m = upperRibMetric(p);
-      const roof = Math.min(1, (0.334 - p[1]) / 0.035);
+      const roof = Math.min(1, (0.342 - p[1]) / 0.032);
       const def = (1.18 - m) * roof;
       if (def > worstDef) { worstDef = def; worstT = t; worstP = p; }
     }
-    if (worstDef <= 0.004) break;
-    const step = Math.min(0.015, worstDef * 0.052 / Math.max(0.42, worstT));
-    // 優先往上方 (+y) 與外側 (+sgn*z) 越過第 1～2 肋，避免鎖骨陷入第 1 肋
-    const wY = 0.88;
-    const wZ = 0.72;
-    const wX = worstP[0] < -0.05 ? 0.22 : 0.10;
+    if (worstDef <= 0.003) break;
+    const step = Math.min(0.016, worstDef * 0.055 / Math.max(0.35, worstT));
+    const wY = 0.90;
+    const wZ = 0.70;
+    const wX = worstP[0] < -0.05 ? 0.28 : 0.12;
     const nl = Math.hypot(wX, wY, wZ);
     ac[0] += step * wX / nl;
     ac[1] += step * wY / nl;
@@ -887,20 +879,14 @@ function solveClavClear(scN, acN, S, lenC) {
   return { dAc: [ac[0] - acN[0], ac[1] - acN[1], ac[2] - acN[2]] };
 }
 
-function buildClavSeg(thorax, scap, S, mS, sTW, clavOff, scOff) {
+function buildClavSeg(thorax, scap, S, mS, sTW) {
   const th = thorax.F;
-  let SCw = toWorld(thorax, bindLoc('thorax', mS.SC));
-  if (scOff && (scOff[0] || scOff[1] || scOff[2])) {
-    SCw = V.add(SCw, V.add(V.add(V.mul(th.x, scOff[0]), V.mul(th.y, scOff[1])), V.mul(th.z, scOff[2])));
-  }
-  let ACw = toWorld(scap, bindLoc(S + '_scap', mS.AC));
-  if (clavOff && (clavOff[0] || clavOff[1] || clavOff[2])) {
-    ACw = V.add(ACw, V.add(V.add(V.mul(th.x, clavOff[0]), V.mul(th.y, clavOff[1])), V.mul(th.z, clavOff[2])));
-  }
+  const SCw = toWorld(thorax, bindLoc('thorax', mS.SC));
+  const ACw = toWorld(scap, bindLoc(S + '_scap', mS.AC));
   const dv = V.sub(ACw, SCw), dl = V.len(dv) || 1e-6;
   const cy = V.mul(dv, 1 / dl);
   const cx = orth(th.y, cy), cz = V.cross(cx, cy);
-  return { O: SCw, F: { x: cx, y: cy, z: cz }, S: [sTW, Math.max(0.82, Math.min(1.22, dl / mS.lenC)), sTW] };
+  return { O: SCw, F: { x: cx, y: cy, z: cz }, S: [sTW, Math.max(0.78 * sTW, Math.min(1.25 * sTW, dl / mS.lenC)), sTW] };
 }
 
 /* ===== 肩胛骨跨幀零相位平滑（消除 360Hz 高頻抖動並同步更新鎖骨） ===== */
@@ -925,11 +911,6 @@ function smoothScaps(poses, ctx) {
     const px = sm(poses.map(p => (p[S + '_scapPush'] || [0, 0, 0])[0]), 6);
     const py = sm(poses.map(p => (p[S + '_scapPush'] || [0, 0, 0])[1]), 6);
     const pz = sm(poses.map(p => (p[S + '_scapPush'] || [0, 0, 0])[2]), 6);
-    const cx = sm(poses.map(p => (p[S + '_clavOff'] || [0, 0, 0])[0]), 6);
-    const cy = sm(poses.map(p => (p[S + '_clavOff'] || [0, 0, 0])[1]), 6);
-    const cz = sm(poses.map(p => (p[S + '_clavOff'] || [0, 0, 0])[2]), 6);
-    const sx = sm(poses.map(p => (p[S + '_scOff'] || [0, 0, 0])[0]), 6);
-    const sy = sm(poses.map(p => (p[S + '_scOff'] || [0, 0, 0])[1]), 6);
     for (let i = 0; i < N; i++) {
       const po = poses[i], th = po.thorax.F, shO = po[S + '_humerus'].O;
       let dR = M3.mul(M3.mul(M3.Ry(ir[i] * D2R), M3.Rx(-ur[i] * D2R)), M3.Rz(pt[i] * D2R));
@@ -937,9 +918,7 @@ function smoothScaps(poses, ctx) {
       const scapO = V.add(shO, V.add(V.add(V.mul(th.x, px[i]), V.mul(th.y, py[i])), V.mul(th.z, pz[i])));
       po[S + '_scap'] = { O: scapO, F: frameMul(th, dR), S: [sTW, sTW, sTW] };
       po[S + '_scapAng'] = { phi: po[S + '_scapAng'].phi, UR: ur[i], IR: ir[i], PT: pt[i] };
-      po[S + '_clavOff'] = [cx[i], cy[i], cz[i]];
-      po[S + '_scOff'] = [sx[i], sy[i], 0];
-      po[S + '_clav'] = buildClavSeg(po.thorax, po[S + '_scap'], S, mS, sTW, po[S + '_clavOff'], po[S + '_scOff']);
+      po[S + '_clav'] = buildClavSeg(po.thorax, po[S + '_scap'], S, mS, sTW);
     }
   }
 }
