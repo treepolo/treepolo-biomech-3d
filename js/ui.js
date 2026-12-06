@@ -625,6 +625,7 @@ function bind() {
   scrub($('scrubber-track'), el => el.getBoundingClientRect());
   ['cv-len', 'cv-vel', 'cv-acc', 'cv-grf'].forEach(id => scrub($(id), el => { const r = el.getBoundingClientRect(); return { left: r.left + 6, width: r.width - 12 }; }));
   window.addEventListener('resize', () => { resize(); updateFrame(); });
+  if (typeof initChangelog === 'function') initChangelog();
 }
 
 function scrub(el, rect) {
@@ -688,6 +689,7 @@ async function boot() {
   await ld(100, '完成');
   document.body.classList.remove('loading', 'boot');
   window.__ready = true;
+  if (typeof openChangelog === 'function') openChangelog();
 }
 
 window.addEventListener('DOMContentLoaded', () => {

@@ -21,6 +21,7 @@
   <div class="hdr-r">
     <div class="seg" id="skin-group" title="介面風格"><button data-skin="c">轉播</button><button data-skin="d">藍圖</button><button data-skin="a">實驗室</button><button data-skin="b">圖譜</button></div>
     <select id="pitch-select" class="hidden"></select>
+    <button id="btn-changelog" class="btn" title="更新日誌 / Changelog">更新日誌</button>
     <button id="btn-fs" class="btn"><span id="txt-fs">全螢幕 3D</span></button>
   </div>
 </header>
@@ -140,12 +141,30 @@
   </aside>
 </main>
 </div>
+<div id="cl-modal" class="cl-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cl-title">
+  <div class="cl-card">
+    <div class="cl-head">
+      <div>
+        <h2 id="cl-title">更新日誌 · Changelog</h2>
+        <p class="cl-sub">最新功能、除錯修復與演算法紀錄（時間為 UTC+8） · Latest features, bug fixes &amp; algorithm updates (UTC+8)</p>
+      </div>
+      <button id="cl-close" class="cl-x" aria-label="關閉 / Close" title="關閉 / Close">×</button>
+    </div>
+    <div id="cl-filters" class="cl-filters"></div>
+    <div id="cl-list" class="cl-list"></div>
+    <div class="cl-foot">
+      <span class="cl-hint">可隨時點擊右上角「更新日誌」重新開啟 · Reopen anytime via top-right "更新日誌"</span>
+      <button id="cl-ok" class="btn primary">開始使用 · Start</button>
+    </div>
+  </div>
+</div>
 <script src="js/three.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/kinematics.js"></script>
 <script src="js/skinning.js"></script>
 <script src="js/bio.js"></script>
 <script src="js/scene.js"></script>
+<script src="js/changelog.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

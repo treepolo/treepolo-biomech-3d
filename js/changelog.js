@@ -1,0 +1,189 @@
+/* ==================== 更新日誌 / Bilingual Changelog ==================== */
+const CL_CATS = [
+  { id: 'all',  zh: '全部',       en: 'All' },
+  { id: 'feat', zh: '全新功能',   en: 'New Feature' },
+  { id: 'fix',  zh: '除錯修復',   en: 'Bug Fix' },
+  { id: 'imp',  zh: '演算法優化', en: 'Improvement' },
+  { id: 'data', zh: '資料與命名', en: 'Data & Naming' }
+];
+
+const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
+
+const CHANGELOG = [
+  {
+    ver: 'v2.9',
+    time: '2026-12-06 23:40:00',
+    cat: 'feat',
+    zhTitle: '新增「懸浮更新日誌視窗」',
+    enTitle: 'Floating Changelog Modal on Startup',
+    zhDesc: '每次網頁載入完成後自動彈出更新日誌視窗，提供完整年月日時分秒、中英文說明與分類篩選（全新功能／除錯修復／演算法優化／資料與命名），也可隨時從右上角「更新日誌」按鈕再次開啟。',
+    enDesc: 'Automatically displays a floating changelog dialog after page loading completes, showing exact timestamps (YYYY-MM-DD HH:mm:ss), bilingual summaries, and category filters. Reopen anytime via the top-right button.'
+  },
+  {
+    ver: 'v2.8.1',
+    time: '2026-12-06 20:13:39',
+    cat: 'fix',
+    zhTitle: '修正右鎖骨在最大外轉（MER）穿入第一肋骨',
+    enTitle: 'Fix Right Clavicle Piercing 1st Rib at MER',
+    zhDesc: '修正投球手進入最大外轉與加速期時，肩胛骨過度後傾導致右鎖骨內側穿入第一肋骨的問題，補上肋骨安全淨空約束。',
+    enDesc: 'Fixed the right clavicle clipping into the 1st rib during maximal external rotation (MER) and acceleration by limiting excessive scapular posterior tilt and adding 1st-rib clearance.'
+  },
+  {
+    ver: 'v2.8',
+    time: '2026-12-06 19:49:22',
+    cat: 'imp',
+    zhTitle: '重構肩胛骨推算演算法並徹底消除抖動',
+    enTitle: 'Scapula Kinematics Overhaul & Jitter Elimination',
+    zhDesc: '改用符合解剖學的肩肱節律（手臂抬高帶動肩胛上旋，水平後拉帶動內收）與平滑雙自由度胸廓貼合求解，加上零相位時間平滑濾波，徹底消除肩胛骨跳動與抖動。',
+    enDesc: 'Rebuilt scapula estimation with anatomical scapulohumeral rhythm (arm elevation coupled to upward rotation, horizontal abduction coupled to retraction), a smooth 2-DOF ribcage-gliding solver, and zero-phase temporal smoothing to eliminate jitter.'
+  },
+  {
+    ver: 'v2.7',
+    time: '2026-12-06 14:05:00',
+    cat: 'imp',
+    zhTitle: '物理驅動腳掌與腳踝動作推估',
+    enTitle: 'Physics-Driven Foot & Ankle Motion Estimation',
+    zhDesc: '針對動捕未量測的腳掌／腳踝動作重新設計推估邏輯：依實測踝高、水平速度與小腿旋轉自動區分全腳掌踩地、後腳內轉拖尖與騰空狀態，消除騰空過度踮腳與後腳朝向鎖死導致的異常背屈。',
+    enDesc: 'Redesigned foot/ankle pose estimation using measured ankle height, horizontal speed, and shank yaw to cleanly separate flat stance, rear-foot toe-drag, and airborne phases—removing exaggerated mid-air plantarflexion and locked-yaw hyper-dorsiflexion.'
+  },
+  {
+    ver: 'v2.6.1',
+    time: '2026-11-30 09:04:56',
+    cat: 'data',
+    zhTitle: '修正肌肉中英文名稱、標註與部位分組',
+    enTitle: 'Fix Muscle Names, Labels & Region Grouping',
+    zhDesc: '更正上下斜方肌標示互換、移除肩胛下肌的舊版「程序化生成」標籤、補齊小指對掌肌與小趾對掌肌中文翻譯、統一足部「拇趾」寫法，並修正恥骨肛門肌的所屬部位。',
+    enDesc: 'Corrected swapped upper/lower trapezius labels, removed obsolete procedural tags on subscapularis, translated missing opponens digiti minimi names, unified toe terminology, and corrected puboanalis grouping.'
+  },
+  {
+    ver: 'v2.6',
+    time: '2026-11-30 08:04:55',
+    cat: 'feat',
+    zhTitle: '新增 OpenSim 3D 螺旋繞柱肌肉長度計算',
+    enTitle: 'OpenSim 3D Helical Wrap-Cylinder MTU Calculation',
+    zhDesc: '為髖、膝、肩、肘、踝五大關節共 108 條跨關節肌肉建立 3D 圓柱繞行幾何，讓肌肉長度、速度與加速度曲線平滑連續，不會穿過關節骨頭抄近路。',
+    enDesc: 'Implemented smooth 3D helical wrap-cylinder path geometry across Hip, Knee, Shoulder, Elbow, and Ankle for 108 muscles so muscle-tendon unit (MTU) lengths and derivatives wrap realistically around joints.'
+  },
+  {
+    ver: 'v2.5.2',
+    time: '2026-11-30 07:34:57',
+    cat: 'fix',
+    zhTitle: '修正跨關節肌肉的起止點計算',
+    enTitle: 'Fix Biarticular Muscle Origin & Insertion Anchors',
+    zhDesc: '全面稽核 417 條肌肉的起止點綁定骨骼，修正股直肌、腿後肌群、肱二頭肌、肱三頭肌、腓腸肌與前臂肌群的跨關節計算誤差。',
+    enDesc: 'Audited all 417 muscle origin/insertion bone attachments and fixed biarticular muscles (rectus femoris, hamstrings, biceps, triceps, gastrocnemius, and forearm flexors/extensors).'
+  },
+  {
+    ver: 'v2.5.1',
+    time: '2026-11-30 07:04:41',
+    cat: 'fix',
+    zhTitle: '校正頭身比例與頸部對齊',
+    enTitle: 'Calibrate Head-to-Body Ratio & Neck Alignment',
+    zhDesc: '修正頭部錨點直接對齊真實胸椎上端，並排除小腿長度偏高造成的放大誤差，使頭身比例符合自然成人比例。',
+    enDesc: 'Anchored the head directly to the measured proximal thorax and excluded inflated tibia scaling to achieve natural adult head-to-body proportions.'
+  },
+  {
+    ver: 'v2.5',
+    time: '2026-11-30 06:52:32',
+    cat: 'imp',
+    zhTitle: '修正肩胛骨穿模與跨選手身型自適應縮放',
+    enTitle: 'Fix Scapula Clipping & Adaptive Multi-Athlete Scaling',
+    zhDesc: '修正肩胛骨與棘下肌／斜方肌之間的空間權重衝突，避免肩胛骨穿出肌肉表面；並加入跨不同身高與髖寬選手的自適應縮放校正。',
+    enDesc: 'Resolved spatial weight conflicts between scapula and rotator-cuff/trapezius layers to eliminate bone clipping, and added adaptive stature and hip-width scaling across different athletes.'
+  },
+  {
+    ver: 'v2.4.1',
+    time: '2026-11-29 22:21:23',
+    cat: 'fix',
+    zhTitle: '校正肩胛骨與胸廓外表面貼合度',
+    enTitle: 'Calibrate Scapula-Ribcage Surface Clearance',
+    zhDesc: '重新校正肩胛骨滑動面與肋骨外緣的距離門檻，修復肩胛骨插入肋骨及斜方肌拉扯變形的問題。',
+    enDesc: 'Calibrated scapula-to-ribcage surface thresholds to the true posterior rib surface, eliminating ribcage penetration and trapezius mesh tearing.'
+  },
+  {
+    ver: 'v2.3',
+    time: '2026-11-29 04:44:04',
+    cat: 'feat',
+    zhTitle: '統一空間權重場保留肌肉深淺層次',
+    enTitle: 'Unified Spatial Weight Field for Muscle Layering',
+    zhDesc: '為全部 417 條肌肉與 41 條肌腱導入統一空間權重場，確保深層與淺層肌肉在大角度投球動作下仍維持正確的前後解剖層次。',
+    enDesc: 'Introduced a unified diffeomorphic spatial weight field for all 417 muscles and 41 tendons, preserving anatomical deep-to-superficial layer ordering throughout extreme pitching motions.'
+  },
+  {
+    ver: 'v2.0',
+    time: '2026-11-28 06:08:37',
+    cat: 'feat',
+    zhTitle: 'Z-Anatomy 高精度 3D 解剖模型與雙四元數蒙皮',
+    enTitle: 'Z-Anatomy 3D Anatomy & Dual-Quaternion Skinning',
+    zhDesc: '升級為 Z-Anatomy 高精度骨骼、417 條肌肉與 41 條肌腱／腱膜，採用雙四元數蒙皮（Scale-then-DQS）與獨立生物力學曲線引擎，並支援 4 種介面風格與自訂 OBP CSV 匯入。',
+    enDesc: 'Upgraded to high-resolution Z-Anatomy bones, 417 muscles, and 41 tendons/aponeuroses with Scale-then-DQS skinning, decoupled MTU biomechanics charts, 4 UI themes, and custom OBP CSV import.'
+  }
+];
+
+let clFilter = 'all';
+
+function renderChangelog(filter) {
+  clFilter = filter || 'all';
+  const filtersEl = document.getElementById('cl-filters');
+  const listEl = document.getElementById('cl-list');
+  if (!filtersEl || !listEl) return;
+
+  filtersEl.innerHTML = CL_CATS.map(c => {
+    const cnt = c.id === 'all' ? CHANGELOG.length : CHANGELOG.filter(x => x.cat === c.id).length;
+    const on = c.id === clFilter ? ' on' : '';
+    return `<button type="button" class="cl-pill${on}" data-cat="${c.id}">${c.zh} · ${c.en} (${cnt})</button>`;
+  }).join('');
+
+  filtersEl.querySelectorAll('button').forEach(b => {
+    b.onclick = () => renderChangelog(b.dataset.cat);
+  });
+
+  const rows = clFilter === 'all' ? CHANGELOG : CHANGELOG.filter(x => x.cat === clFilter);
+  listEl.innerHTML = rows.map(item => {
+    const cat = CL_CAT_MAP[item.cat] || { zh: item.cat, en: item.cat };
+    return `<article class="cl-item">
+      <div class="cl-meta">
+        <span class="cl-ver">${item.ver}</span>
+        <span class="cl-tag ${item.cat}">${cat.zh} · ${cat.en}</span>
+        <time class="cl-time">${item.time}</time>
+      </div>
+      <div class="cl-zh-t">${item.zhTitle}</div>
+      <div class="cl-en-t">${item.enTitle}</div>
+      <p class="cl-zh-d">${item.zhDesc}</p>
+      <p class="cl-en-d">${item.enDesc}</p>
+    </article>`;
+  }).join('');
+  listEl.scrollTop = 0;
+}
+
+function openChangelog() {
+  const modal = document.getElementById('cl-modal');
+  if (!modal) return;
+  renderChangelog(clFilter);
+  modal.classList.remove('hidden');
+}
+
+function closeChangelog() {
+  const modal = document.getElementById('cl-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function initChangelog() {
+  const modal = document.getElementById('cl-modal');
+  const btnOpen = document.getElementById('btn-changelog');
+  const btnClose = document.getElementById('cl-close');
+  const btnOk = document.getElementById('cl-ok');
+  if (btnOpen) btnOpen.onclick = () => openChangelog();
+  if (btnClose) btnClose.onclick = () => closeChangelog();
+  if (btnOk) btnOk.onclick = () => closeChangelog();
+  if (modal) {
+    modal.addEventListener('click', e => {
+      if (e.target === modal) closeChangelog();
+    });
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
+      closeChangelog();
+    }
+  });
+}
