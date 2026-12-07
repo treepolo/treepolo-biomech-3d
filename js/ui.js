@@ -1139,10 +1139,70 @@ async function boot() {
     await ld(100, '完成');
     document.body.classList.remove('loading', 'boot');
     window.__ready = true;
+    const curVer = typeof APP_VER !== 'undefined' ? APP_VER : (typeof CHANGELOG !== 'undefined' && CHANGELOG[0] ? CHANGELOG[0].ver : '');
+    try {
+      const u = new URL(location.href);
+      if (curVer && u.searchParams.get('v') === curVer) {
+        u.searchParams.delete('v');
+        history.replaceState(null, '', u.pathname + u.search + u.hash);
+      }
+    } catch (_) {}
     pruneOldCaches();
+    checkAppUpdate(true);
     if (typeof openChangelog === 'function') openChangelog();
   } finally {
     _booting = false;
+  }
+}
+
+let _lastVerChk = 0, _updDismissed = null;
+
+function getAppVer() {
+  return typeof APP_VER !== 'undefined' ? APP_VER : (typeof CHANGELOG !== 'undefined' && CHANGELOG[0] ? CHANGELOG[0].ver : '');
+}
+
+function showUpdateToast(remoteVer) {
+  const toast = $('upd-toast'), msg = $('upd-msg'), go = $('upd-go'), cls = $('upd-close');
+  if (!toast || !msg) return;
+  const curVer = getAppVer();
+  msg.textContent = '偵測到新版 ' + remoteVer + '（目前 ' + curVer + '），更新免重抓 3D 資產';
+  toast.classList.remove('hidden');
+  if (go) {
+    go.onclick = () => {
+      const u = new URL(location.href);
+      u.searchParams.set('v', remoteVer);
+      location.replace(u.toString());
+    };
+  }
+  if (cls) {
+    cls.onclick = () => {
+      _updDismissed = remoteVer;
+      toast.classList.add('hidden');
+    };
+  }
+}
+
+async function checkAppUpdate(force) {
+  const curVer = getAppVer();
+  if (!curVer) return;
+  const now = Date.now();
+  if (!force && now - _lastVerChk < 60000) return;
+  _lastVerChk = now;
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+  try {
+    const r = await fetch('version.json?t=' + now, {
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if (!r.ok) return;
+    const data = await r.json();
+    if (data && data.ver && data.ver !== curVer && _updDismissed !== data.ver) {
+      showUpdateToast(data.ver);
+    }
+  } catch (_) {
+  } finally {
+    clearTimeout(tid);
   }
 }
 
@@ -1155,5 +1215,8 @@ function onBootErr(e) {
 window.addEventListener('DOMContentLoaded', () => {
   if ($('ld-retry')) $('ld-retry').onclick = () => boot().catch(onBootErr);
   if ($('ld-clear')) $('ld-clear').onclick = () => clearAssetCache().catch(() => {}).then(() => boot()).catch(onBootErr);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && window.__ready) checkAppUpdate(false);
+  });
   boot().catch(onBootErr);
 });

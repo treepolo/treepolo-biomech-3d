@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.8',
+    time: '2026-12-08 01:33:09',
+    cat: 'imp',
+    zhTitle: '頂部顯示目前版本徽章＋自動偵測新版提示一鍵更新（免重抓 3D 資產）',
+    enTitle: 'Header Version Badge & Automatic No-Store Update Prompt (Preserves Local 3D Cache)',
+    zhDesc: '在右上角「更新日誌」按鈕加上目前實際載入的版本徽章（v2.9.8），一眼辨識瀏覽器是否吃到舊快取；開頁與切回分頁時以 cache: "no-store" 非阻塞檢查 version.json，若偵測到目前分頁為舊版快取立即於上方提示「立即更新」，一鍵重載最新 HTML/JS 且完全沿用本機已快取的 3D 模型與球資料。',
+    enDesc: 'Added a live version badge (v2.9.8) on the top-right Changelog button so stale browser caches are immediately visible, and implemented non-blocking version.json checks (cache: "no-store") on boot and tab focus that prompt for a 1-click HTML/JS refresh while preserving all locally cached 3D meshes and motion assets.'
+  },
+  {
     ver: 'v2.9.7',
     time: '2026-12-08 00:01:41',
     cat: 'imp',
@@ -183,6 +192,8 @@ const CHANGELOG = [
   }
 ];
 
+const APP_VER = CHANGELOG[0].ver;
+
 let clFilter = 'all';
 
 function renderChangelog(filter) {
@@ -236,6 +247,8 @@ function initChangelog() {
   const btnOpen = document.getElementById('btn-changelog');
   const btnClose = document.getElementById('cl-close');
   const btnOk = document.getElementById('cl-ok');
+  const verEl = document.getElementById('app-ver');
+  if (verEl) verEl.textContent = APP_VER;
   if (btnOpen) btnOpen.onclick = () => openChangelog();
   if (btnClose) btnClose.onclick = () => closeChangelog();
   if (btnOk) btnOk.onclick = () => closeChangelog();
