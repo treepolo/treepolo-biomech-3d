@@ -13,14 +13,312 @@ const segzh = n => {
 let MAN, PD, BIN, MBIN, TBIN;
 let MUS = {}, TIS = [], TENDS = [];
 
-function ld(p, msg) {
+const ASSET_VER = 'z-anat-20251130-v1';
+const ASSET_CACHE = 'treepolo-biomech-assets-' + ASSET_VER;
+const ASSET_IDB = 'treepolo-biomech-assets-db';
+const ASSET_STORE = 'files';
+const ASSET_RAW_BYTES = {
+  'assets/manifest.json': 200031,
+  'assets/pitches_index.json': 5002,
+  'assets/bones.bin': 423780,
+  'assets/muscles.bin': 3401008,
+  'assets/tendons.bin': 236428
+};
+let ASSET_STAT = { cached: 0, fetched: 0, netBytes: 0, backend: 'none' };
+
+function ldSet(p, msg) {
   const b = $('ld-bar');
   if (b) {
     b.style.width = Math.max(0, Math.min(100, p)).toFixed(1) + '%';
     $('ld-pct').textContent = Math.round(p) + '%';
-    if (msg) $('ld-msg').textContent = msg;
+    if (msg !== undefined && msg !== null) $('ld-msg').textContent = msg;
   }
-  return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+}
+
+function ld(p, msg) {
+  ldSet(p, msg);
+  if (document.hidden) return new Promise(r => setTimeout(r, 0));
+  return new Promise(r => {
+    let done = false;
+    const t = setTimeout(() => { if (!done) { done = true; r(); } }, 60);
+    try {
+      requestAnimationFrame(() => setTimeout(() => {
+        if (!done) { done = true; clearTimeout(t); r(); }
+      }, 0));
+    } catch (_) {}
+  });
+}
+
+function withTimeout(promise, ms, fallback) {
+  let tid;
+  return Promise.race([
+    promise.finally(() => clearTimeout(tid)),
+    new Promise(r => { tid = setTimeout(() => r(fallback), ms); })
+  ]);
+}
+
+function assetUrl(relPath) {
+  try { return new URL(relPath, location.href).href; } catch (_) { return relPath; }
+}
+
+async function cacheApiGet(relPath) {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const c = await withTimeout(caches.open(ASSET_CACHE), 2500, null);
+    if (!c) return null;
+    const m = await withTimeout(c.match(assetUrl(relPath)), 2500, null);
+    if (!m || !m.ok) return null;
+    const ab = await withTimeout(m.arrayBuffer(), 4000, null);
+    return ab ? new Uint8Array(ab) : null;
+  } catch (_) { return null; }
+}
+
+async function cacheApiPut(relPath, bytes, isJson) {
+  if (typeof caches === 'undefined') return false;
+  try {
+    const c = await withTimeout(caches.open(ASSET_CACHE), 2500, null);
+    if (!c) return false;
+    const copy = new Uint8Array(bytes);
+    const res = new Response(copy, {
+      status: 200,
+      headers: { 'Content-Type': isJson ? 'application/json; charset=utf-8' : 'application/octet-stream' }
+    });
+    const ok = await withTimeout(c.put(assetUrl(relPath), res).then(() => true, () => false), 4000, false);
+    return !!ok;
+  } catch (_) { return false; }
+}
+
+async function cacheApiDel(relPath) {
+  if (typeof caches === 'undefined') return;
+  try {
+    const c = await withTimeout(caches.open(ASSET_CACHE), 2000, null);
+    if (c) await withTimeout(c.delete(assetUrl(relPath)), 2000, false);
+  } catch (_) {}
+}
+
+let _idbPromise = null;
+function openAssetDB() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (_idbPromise) return _idbPromise;
+  _idbPromise = withTimeout(new Promise(resolve => {
+    try {
+      const req = indexedDB.open(ASSET_IDB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(ASSET_STORE)) db.createObjectStore(ASSET_STORE);
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => { try { db.close(); } catch (_) {} _idbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = req.onblocked = () => resolve(null);
+    } catch (_) { resolve(null); }
+  }), 2500, null).then(db => { if (!db) _idbPromise = null; return db; });
+  return _idbPromise;
+}
+
+function idbKey(relPath) { return ASSET_VER + '|' + relPath; }
+
+async function idbGet(relPath) {
+  const db = await openAssetDB();
+  if (!db) return null;
+  return withTimeout(new Promise(resolve => {
+    try {
+      const tx = db.transaction(ASSET_STORE, 'readonly');
+      const rq = tx.objectStore(ASSET_STORE).get(idbKey(relPath));
+      rq.onsuccess = () => {
+        const v = rq.result;
+        resolve(v instanceof ArrayBuffer ? new Uint8Array(v) : (v && v.buffer instanceof ArrayBuffer ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : null));
+      };
+      rq.onerror = () => resolve(null);
+    } catch (_) { resolve(null); }
+  }), 2500, null);
+}
+
+async function idbPut(relPath, bytes) {
+  const db = await openAssetDB();
+  if (!db) return false;
+  return withTimeout(new Promise(resolve => {
+    try {
+      const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const tx = db.transaction(ASSET_STORE, 'readwrite');
+      tx.objectStore(ASSET_STORE).put(copy, idbKey(relPath));
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = tx.onabort = () => resolve(false);
+    } catch (_) { resolve(false); }
+  }), 4000, false);
+}
+
+async function idbDel(relPath) {
+  const db = await openAssetDB();
+  if (!db) return;
+  await withTimeout(new Promise(resolve => {
+    try {
+      const tx = db.transaction(ASSET_STORE, 'readwrite');
+      tx.objectStore(ASSET_STORE).delete(idbKey(relPath));
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    } catch (_) { resolve(); }
+  }), 2000, undefined);
+}
+
+async function assetCacheGet(relPath) {
+  const ca = await cacheApiGet(relPath);
+  if (ca) return { bytes: ca, backend: 'Cache API' };
+  const idb = await idbGet(relPath);
+  if (idb) return { bytes: idb, backend: 'IndexedDB' };
+  return null;
+}
+
+async function assetCachePut(relPath, bytes, isJson) {
+  try {
+    if (await cacheApiPut(relPath, bytes, isJson)) return 'Cache API';
+    if (await idbPut(relPath, bytes)) return 'IndexedDB';
+  } catch (_) {}
+  return 'none';
+}
+
+async function assetCacheDel(relPath) {
+  await Promise.all([cacheApiDel(relPath), idbDel(relPath)]);
+}
+
+async function clearAssetCache() {
+  if (typeof caches !== 'undefined') {
+    try {
+      const ks = await withTimeout(caches.keys(), 2500, []);
+      await Promise.all((ks || []).filter(k => k.startsWith('treepolo-biomech-assets-')).map(k => caches.delete(k)));
+    } catch (_) {}
+  }
+  const db = await openAssetDB();
+  if (db) {
+    await withTimeout(new Promise(resolve => {
+      try {
+        const tx = db.transaction(ASSET_STORE, 'readwrite');
+        tx.objectStore(ASSET_STORE).clear();
+        tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+      } catch (_) { resolve(); }
+    }), 2500, undefined);
+  }
+}
+
+async function pruneOldCaches() {
+  if (typeof caches !== 'undefined') {
+    try {
+      const ks = await withTimeout(caches.keys(), 2000, []);
+      await Promise.all((ks || []).filter(k => k.startsWith('treepolo-biomech-assets-') && k !== ASSET_CACHE).map(k => caches.delete(k)));
+    } catch (_) {}
+  }
+  const db = await openAssetDB();
+  if (db) {
+    await withTimeout(new Promise(resolve => {
+      try {
+        const tx = db.transaction(ASSET_STORE, 'readwrite');
+        const stObj = tx.objectStore(ASSET_STORE);
+        const rq = stObj.getAllKeys();
+        rq.onsuccess = () => {
+          const pref = ASSET_VER + '|';
+          for (const k of rq.result || []) if (typeof k === 'string' && !k.startsWith(pref)) stObj.delete(k);
+        };
+        tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+      } catch (_) { resolve(); }
+    }), 2500, undefined);
+  }
+}
+
+async function fetchBytes(relPath, opts) {
+  const o = opts || {};
+  const expectedBytes = o.expectedBytes || 0;
+  const maxAttempts = o.maxAttempts || 3;
+  const stallMs = o.stallMs || 15000;
+  const hardMs = o.hardMs || 60000;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let stallTid = null, hardTid = null, timedOutReason = null;
+    const armStall = () => {
+      clearTimeout(stallTid);
+      if (ctrl) stallTid = setTimeout(() => { timedOutReason = '連線逾時'; ctrl.abort(); }, stallMs);
+    };
+    if (ctrl) hardTid = setTimeout(() => { timedOutReason = '下載逾時'; ctrl.abort(); }, hardMs);
+    armStall();
+    try {
+      const r = await fetch(relPath, {
+        signal: ctrl ? ctrl.signal : undefined,
+        cache: attempt > 1 ? 'reload' : 'default'
+      });
+      if (!r.ok) throw new Error(relPath + ' HTTP ' + r.status);
+      const cl = +r.headers.get('content-length') || 0;
+      const total = expectedBytes || cl;
+      let bytes;
+      if (r.body && r.body.getReader) {
+        const reader = r.body.getReader();
+        const chunks = [];
+        let loaded = 0;
+        while (true) {
+          armStall();
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength) {
+            chunks.push(value);
+            loaded += value.byteLength;
+            if (o.onProgress) o.onProgress(loaded, total || loaded, false);
+          }
+        }
+        bytes = new Uint8Array(loaded);
+        let off = 0;
+        for (const ch of chunks) { bytes.set(ch, off); off += ch.byteLength; }
+      } else {
+        const ab = await r.arrayBuffer();
+        bytes = new Uint8Array(ab);
+        if (o.onProgress) o.onProgress(bytes.byteLength, total || bytes.byteLength, false);
+      }
+      return bytes;
+    } catch (err) {
+      lastErr = timedOutReason ? new Error(relPath + ' ' + timedOutReason) : err;
+      if (attempt < maxAttempts) {
+        if (o.onRetry) o.onRetry(attempt + 1, maxAttempts, lastErr);
+        await new Promise(res => setTimeout(res, attempt === 1 ? 700 : 1500));
+      }
+    } finally {
+      clearTimeout(stallTid);
+      clearTimeout(hardTid);
+    }
+  }
+  throw lastErr || new Error(relPath + ' 下載失敗');
+}
+
+async function loadAsset(relPath, opts) {
+  const o = opts || {};
+  const json = !!o.json;
+  const expectedBytes = o.expectedBytes || ASSET_RAW_BYTES[relPath] || 0;
+  const minBytes = o.minBytes || 16;
+  const parse = bytes => {
+    if (!bytes || bytes.byteLength < minBytes) throw new Error(relPath + ' 檔案不完整 (' + (bytes ? bytes.byteLength : 0) + ' B)');
+    if (json) return JSON.parse(new TextDecoder().decode(bytes));
+    return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? bytes.buffer
+      : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  };
+
+  const cached = await assetCacheGet(relPath);
+  if (cached) {
+    try {
+      const data = parse(cached.bytes);
+      if (o.onProgress) o.onProgress(cached.bytes.byteLength, cached.bytes.byteLength, true);
+      return { data, fromCache: true, bytes: cached.bytes.byteLength, backend: cached.backend };
+    } catch (_) {
+      await assetCacheDel(relPath);
+    }
+  }
+
+  const bytes = await fetchBytes(relPath, {
+    expectedBytes,
+    onProgress: o.onProgress,
+    onRetry: o.onRetry
+  });
+  const data = parse(bytes);
+  const backend = await assetCachePut(relPath, bytes, json);
+  return { data, fromCache: false, bytes: bytes.byteLength, backend };
 }
 
 const st = {
@@ -37,7 +335,7 @@ const PITCHES = { ids: [] };
 const LVZH = { college: '大學', milb: '小聯盟', independent: '獨立聯盟', high_school: '高中', pro: '職業' };
 
 function embeddedFrames(k) {
-  const p = PD.pitches[k || 0];
+  const p = typeof k === 'object' ? k : PD.pitches[k || 0];
   const A = new Float32Array(b64buf(p.lm)), B = new Float32Array(b64buf(p.ja));
   const nl = PD.names.length * 3, nj = PD.jn.length, N = p.t.length, fr = [];
   for (let i = 0; i < N; i++) {
@@ -50,6 +348,21 @@ function embeddedFrames(k) {
   return { frames: fr, ev: p.ev, id: p.id, mph: p.mph, mass: p.mass, height: p.height, throws: p.throws, fp: new Float32Array(b64buf(p.fp)) };
 }
 
+async function ensurePitch(k, onProgress, onRetry) {
+  const meta = PD.pitches[k];
+  if (meta && meta.lm) return meta;
+  const rel = 'assets/pitches/' + meta.id + '.json';
+  const res = await loadAsset(rel, {
+    json: true,
+    expectedBytes: meta.bytes || 250000,
+    minBytes: 500,
+    onProgress,
+    onRetry
+  });
+  PD.pitches[k] = res.data;
+  return res.data;
+}
+
 function pitchOptions(extra) {
   const o = PD.pitches.slice().sort((a, b) => b.mph - a.mph).map((p, k) =>
     `<option value="${p.id}">#${k + 1} ${p.mph.toFixed(1)} mph · ${p.throws === 'L' ? '左' : '右'}投 · ${LVZH[p.level] || p.level}（${p.id}）</option>`
@@ -58,17 +371,35 @@ function pitchOptions(extra) {
 }
 
 async function pickPitch(id) {
+  if (st.busy) return;
   const k = PD.pitches.findIndex(p => p.id === id);
+  const prevId = st.P ? st.P.id : null;
   st.playing = false; $('txt-play').textContent = '播放';
+  if ($('ld-actions')) $('ld-actions').classList.add('hidden');
   document.body.classList.add('loading');
   await ld(0, '載入 ' + id + '…');
   try {
-    if (k >= 0) await loadPitch(embeddedFrames(k));
-    else await loadRaw(id);
+    if (k >= 0) {
+      const hadMem = !!(PD.pitches[k] && PD.pitches[k].lm);
+      if (!hadMem) {
+        await ensurePitch(
+          k,
+          (l, t, hit) => ldSet(hit ? 18 : 2 + 16 * Math.min(1, l / Math.max(1, t)), hit ? ('從本機快取載入 ' + id + '…') : ('下載 ' + id + '…')),
+          (a, m) => ldSet(4, '重試下載 ' + id + '（' + a + '/' + m + '）…')
+        );
+      }
+      await loadPitch(embeddedFrames(k), hadMem ? { from: 0, to: 100 } : { from: 20, to: 100 });
+    } else {
+      await loadRaw(id);
+    }
+    $('pitch-select').value = id;
+  } catch (e) {
+    if ($('import-msg')) $('import-msg').textContent = '載入 ' + id + ' 失敗：' + (e.message || e);
+    if (prevId) $('pitch-select').value = prevId;
+    console.error(e);
   } finally {
     document.body.classList.remove('loading');
   }
-  $('pitch-select').value = id;
 }
 
 function parseCSV(text) {
@@ -541,12 +872,20 @@ function updateVerifyStatic() {
   ].map(r => `${r[0]}：<b>${r.slice(1).map(x => '×' + x.toFixed(2)).join(' / ')}</b>`).join('<br>');
   const e = P.err, fm = x => x.toFixed(1) + ' mm';
   $('v-err').innerHTML = ['R', 'L'].map(S => `${S === T ? '投球側' : '手套側'}：膝 <b>${fm(e[S].knee)}</b>｜踝 <b>${fm(e[S].ankle)}</b>｜肘 <b>${fm(e[S].elbow)}</b>｜腕 <b>${fm(e[S].wrist)}</b>`).join('<br>');
+  const cacheSummary = ASSET_STAT.cached === 6 && ASSET_STAT.fetched === 0
+    ? `本機命中 6/6（${ASSET_STAT.backend}，0 KB 網路下載）`
+    : ASSET_STAT.backend !== 'none'
+      ? `本機命中 ${ASSET_STAT.cached}/6，網路下載 ${ASSET_STAT.fetched}/6（已寫入 ${ASSET_STAT.backend}）`
+      : `網路下載 ${ASSET_STAT.fetched}/6（本機快取未啟用）`;
   $('v-notes').innerHTML =
     '<u>3D 解剖資產與演算法（v2.0）：</u>本版採用 <b>Z-Anatomy (CC BY-SA 4.0)</b> 高精解剖骨骼、肌肉（含每條肌肉原生解剖肌腱段、真實肩胛下肌與獨立髕骨）與獨立肌腱／腱膜／支持帶／韌帶（阿基里斯腱、髂脛束、胸腰筋膜、腹白線、腕踝支持帶、十字韌帶等）。視覺層全面升級為 <b>Scale-then-DQS 雙四元數蒙皮</b>（搭配骨面距離＋網格拉普拉斯平滑權重與保層次骨面包繞）；生物力學計算層完全解耦，由骨面起止點解剖 MTU 路徑獨立計算 L(t)、ΔL%、dL/dt 與 d²L/dt²。<br>' +
     '<u>髖點校正（估算）：</u>Driveline 的髖點由「ASIS 距離×1.5」算出；此處假設前後、左右、上下三個偏移都被放大 1.5 倍並除回。髖 x/y 與膝角依同一套座標軸前後重算的差值校正，髖 z 與 centerofmass 維持 Driveline 原值。<br>' +
     '<u>肩帶閉鍊校正（方案 B＋上肢剛體平移）：</u>保留 v2.7 肩胛骨 3-DOF 貼合，胸骨高度逐幀追蹤實測 thorax_prox、上胸廓分擔 40% 雙肩扭轉並以剛體定長鎖骨限制胸鎖生理行程；盂肱修正位移同步剛體平移整條上肢（shoulder_jc、elbow_jc、wrist_jc、hand_jc，原值備份於 lm0），確保肩外展／水平外展／外旋與肘屈曲維持 0.0° 失真。<br>' +
+    '<u>本機資產快取（桌機／手機通用）：</u>版本 <code>' + ASSET_VER + '</code>（' + cacheSummary + '），JS 更新時免重抓 3D 模型與球資料。<a href="#" id="btn-clear-cache" style="color:var(--acc);margin-left:6px">清除快取並重載</a><br>' +
     '<u>實測與文獻估計（◇）：</u>骨盆、胸廓、頭、肱骨（含實測肩角 Z-Y-Z 軸向）、股骨（含實測髖角 X-Y-Z 軸向）、脛骨、足、手來自 OBP 18 標記點與 25 條關節角；肩胛骨（2-DOF 肩胛-胸廓橢球貼合）、鎖骨與前臂旋前（Manzi 2023）為文獻估計。脊柱 T2–T12 與 L1–L5 採單一連續三次 Hermite 曲線；髕骨沿股骨滑車弧面隨膝屈曲滑動。<br>' +
     '<u>授權：</u>OBP CC BY-NC-SA 4.0（Driveline Baseball）；Z-Anatomy CC BY-SA 4.0（Gauthier Kervyn，衍生自 BodyParts3D CC BY-SA 2.1 JP, DBCLS）。';
+  const bcc = $('btn-clear-cache');
+  if (bcc) bcc.onclick = e => { e.preventDefault(); clearAssetCache().finally(() => location.reload()); };
 }
 
 function updateJA() {
@@ -659,40 +998,162 @@ function animate(ts) {
   }
 }
 
+let _booting = false, _uiBound = false;
+
 async function boot() {
-  await ld(2, '並行下載 Z-Anatomy 3D 資產與動捕資料…');
-  const [manRes, pdRes, binRes, mbinRes, tbinRes] = await Promise.all([
-    fetch('assets/manifest.json').then(r => { if (!r.ok) throw new Error('manifest.json ' + r.status); return r.json(); }),
-    fetch('assets/pitches.json').then(r => { if (!r.ok) throw new Error('pitches.json ' + r.status); return r.json(); }),
-    fetch('assets/bones.bin').then(r => { if (!r.ok) throw new Error('bones.bin ' + r.status); return r.arrayBuffer(); }),
-    fetch('assets/muscles.bin').then(r => { if (!r.ok) throw new Error('muscles.bin ' + r.status); return r.arrayBuffer(); }),
-    fetch('assets/tendons.bin').then(r => { if (!r.ok) throw new Error('tendons.bin ' + r.status); return r.arrayBuffer(); })
-  ]);
-  MAN = manRes; PD = pdRes; BIN = binRes; MBIN = mbinRes; TBIN = tbinRes;
-  await ld(25, '初始化解剖骨骼與 DQS 肌肉網格…');
-  bindInit(MAN);
-  const ms = MAN.muscles;
-  for (let i = 0; i < ms.length; i++) {
-    const mu = unpackSkinnedMesh(ms[i], MBIN);
-    remapToesDQS(mu, MAN);
-    MUS[ms[i].id] = mu;
-    if (i % 48 === 47) await ld(25 + 15 * i / ms.length, '解碼肌肉網格 ' + (i + 1) + '/' + ms.length);
+  if (_booting) return;
+  _booting = true;
+  try {
+    document.body.classList.add('loading', 'boot');
+    if ($('ld-actions')) $('ld-actions').classList.add('hidden');
+    await ld(2, '讀取 3D 資產與動捕索引…');
+
+    const prog = {
+      'assets/manifest.json': { done: 0, total: ASSET_RAW_BYTES['assets/manifest.json'], hit: false, fin: false },
+      'assets/pitches_index.json': { done: 0, total: ASSET_RAW_BYTES['assets/pitches_index.json'], hit: false, fin: false },
+      'assets/bones.bin': { done: 0, total: ASSET_RAW_BYTES['assets/bones.bin'], hit: false, fin: false },
+      'assets/muscles.bin': { done: 0, total: ASSET_RAW_BYTES['assets/muscles.bin'], hit: false, fin: false },
+      'assets/tendons.bin': { done: 0, total: ASSET_RAW_BYTES['assets/tendons.bin'], hit: false, fin: false },
+      firstPitch: { done: 0, total: 213022, hit: false, fin: false }
+    };
+
+    let lastUi = 0, retryHoldUntil = 0;
+    const updateDlProgress = (retryMsg, force) => {
+      const now = Date.now();
+      if (!force && !retryMsg && (now - lastUi < 60 || now < retryHoldUntil)) return;
+      lastUi = now;
+      let totDone = 0, totBytes = 0, finCount = 0, anyNet = false, allHit = true;
+      for (const k in prog) {
+        const s = prog[k];
+        totDone += Math.min(s.done, s.total);
+        totBytes += s.total;
+        if (s.fin) finCount++;
+        if (s.done > 0 && !s.hit) anyNet = true;
+        if (!s.hit) allHit = false;
+      }
+      const ratio = totBytes > 0 ? Math.max(0, Math.min(1, totDone / totBytes)) : 0;
+      const pct = 2 + 22 * ratio;
+      if (retryMsg) {
+        retryHoldUntil = now + 900;
+        ldSet(pct, retryMsg);
+        return;
+      }
+      if (allHit || (finCount > 0 && !anyNet)) {
+        ldSet(pct, finCount === 6 ? '從本機快取載入 3D 資產與動捕資料…' : '從本機快取載入 3D 資產（' + finCount + '/6）…');
+      } else {
+        ldSet(pct, '下載 3D 資產 ' + (totDone / 1048576).toFixed(1) + ' / ' + (totBytes / 1048576).toFixed(1) + ' MB（' + finCount + '/6）…');
+      }
+    };
+
+    const mkProg = key => (loaded, total, hit) => {
+      const s = prog[key];
+      if (total && total > s.total) s.total = total;
+      s.done = hit ? s.total : Math.min(loaded, s.total);
+      s.hit = !!hit;
+      if (hit) s.fin = true;
+      updateDlProgress(null, false);
+    };
+    const mkRetry = label => (a, m) => updateDlProgress('連線逾時，自動重試 ' + label + '（' + a + '/' + m + '）…', true);
+    const doneWrap = (key, p) => p.then(r => {
+      const s = prog[key];
+      s.fin = true;
+      s.done = s.total;
+      s.hit = r.fromCache;
+      updateDlProgress(null, true);
+      return r;
+    });
+
+    const pIdxP = doneWrap('assets/pitches_index.json', loadAsset('assets/pitches_index.json', {
+      json: true, minBytes: 200,
+      onProgress: mkProg('assets/pitches_index.json'),
+      onRetry: mkRetry('pitches_index.json')
+    }));
+    const firstPitchP = pIdxP.then(pdRes => {
+      const m0 = pdRes.data.pitches[0];
+      prog.firstPitch.total = m0.bytes || 213022;
+      return doneWrap('firstPitch', loadAsset('assets/pitches/' + m0.id + '.json', {
+        json: true, expectedBytes: prog.firstPitch.total, minBytes: 500,
+        onProgress: mkProg('firstPitch'),
+        onRetry: mkRetry(m0.id + '.json')
+      }));
+    });
+
+    const [manRes, pdRes, binRes, mbinRes, tbinRes, firstPitchRes] = await Promise.all([
+      doneWrap('assets/manifest.json', loadAsset('assets/manifest.json', {
+        json: true, minBytes: 1000,
+        onProgress: mkProg('assets/manifest.json'), onRetry: mkRetry('manifest.json')
+      })),
+      pIdxP,
+      doneWrap('assets/bones.bin', loadAsset('assets/bones.bin', {
+        json: false, minBytes: 10000,
+        onProgress: mkProg('assets/bones.bin'), onRetry: mkRetry('bones.bin')
+      })),
+      doneWrap('assets/muscles.bin', loadAsset('assets/muscles.bin', {
+        json: false, minBytes: 100000,
+        onProgress: mkProg('assets/muscles.bin'), onRetry: mkRetry('muscles.bin')
+      })),
+      doneWrap('assets/tendons.bin', loadAsset('assets/tendons.bin', {
+        json: false, minBytes: 10000,
+        onProgress: mkProg('assets/tendons.bin'), onRetry: mkRetry('tendons.bin')
+      })),
+      firstPitchP
+    ]);
+
+    const allRes = [manRes, pdRes, binRes, mbinRes, tbinRes, firstPitchRes];
+    let cached = 0, fetched = 0, netBytes = 0, backend = 'none';
+    for (const r of allRes) {
+      if (r.fromCache) cached++;
+      else { fetched++; netBytes += r.bytes; }
+      if (r.backend && r.backend !== 'none') backend = r.backend;
+    }
+    ASSET_STAT = { cached, fetched, netBytes, backend };
+
+    MAN = manRes.data;
+    PD = pdRes.data;
+    PD.pitches[0] = firstPitchRes.data;
+    BIN = binRes.data;
+    MBIN = mbinRes.data;
+    TBIN = tbinRes.data;
+
+    await ld(25, '初始化解剖骨骼與 DQS 肌肉網格…');
+    bindInit(MAN);
+    const ms = MAN.muscles;
+    for (let i = 0; i < ms.length; i++) {
+      const mu = unpackSkinnedMesh(ms[i], MBIN);
+      remapToesDQS(mu, MAN);
+      MUS[ms[i].id] = mu;
+      if (i % 48 === 47) await ld(25 + 15 * i / ms.length, '解碼肌肉網格 ' + (i + 1) + '/' + ms.length);
+    }
+    if (!_uiBound) {
+      buildTissueList();
+      bind();
+      initThree();
+      _uiBound = true;
+    }
+    $('pitch-select').innerHTML = pitchOptions();
+    $('pitch-select').classList.remove('hidden');
+    await loadPitch(embeddedFrames(0), { from: 42, to: 99 });
+    $('pitch-select').value = PD.pitches[0].id;
+    syncSeg('cam-group', 'cam', 'side');
+    requestAnimationFrame(animate);
+    await ld(100, '完成');
+    document.body.classList.remove('loading', 'boot');
+    window.__ready = true;
+    pruneOldCaches();
+    if (typeof openChangelog === 'function') openChangelog();
+  } finally {
+    _booting = false;
   }
-  buildTissueList();
-  bind();
-  initThree();
-  $('pitch-select').innerHTML = pitchOptions();
-  $('pitch-select').classList.remove('hidden');
-  await loadPitch(embeddedFrames(0), { from: 42, to: 99 });
-  $('pitch-select').value = PD.pitches[0].id;
-  syncSeg('cam-group', 'cam', 'side');
-  requestAnimationFrame(animate);
-  await ld(100, '完成');
-  document.body.classList.remove('loading', 'boot');
-  window.__ready = true;
-  if (typeof openChangelog === 'function') openChangelog();
+}
+
+function onBootErr(e) {
+  $('ld-msg').textContent = '載入失敗：' + (e && e.message ? e.message : e);
+  if ($('ld-actions')) $('ld-actions').classList.remove('hidden');
+  console.error(e);
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  boot().catch(e => { $('ld-msg').textContent = '載入失敗：' + e; console.error(e); });
+  if ($('ld-retry')) $('ld-retry').onclick = () => boot().catch(onBootErr);
+  if ($('ld-clear')) $('ld-clear').onclick = () => clearAssetCache().catch(() => {}).then(() => boot()).catch(onBootErr);
+  boot().catch(onBootErr);
 });

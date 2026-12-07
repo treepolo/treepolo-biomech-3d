@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.7',
+    time: '2026-12-08 00:01:41',
+    cat: 'imp',
+    zhTitle: '修正開頁卡在 2% 問題：桌機／手機雙層本機快取、單球按需載入、即時下載進度與逾時重試',
+    enTitle: 'Fix 2% Boot Stall: Cross-Device Cache API / IndexedDB Asset Cache, Lazy Pitch Loading, Streaming Progress & Auto-Retry',
+    zhDesc: '將 6.25 MB（gzip 約 4.16 MB）的 pitches.json 拆分為 5 KB 索引檔與 20 個單球小檔，首頁只載入第 1 球並於選單切換時才按需下載與快取其他球種；導入以固定資產版本號為鍵的 Cache API＋IndexedDB 雙層永久快取（桌機與手機皆適用，後續 JS 更新完全不重抓 3D 模型與球資料），加入串流即時 MB／檔案進度顯示、15 秒單檔僵死逾時自動重試（最多 3 次）與失敗重試／清快取按鈕、背景分頁非阻塞 ld() 與 SVG favicon 消除 404。實測首次載入僅抓 6 檔（無 pitches.json）、二次開啟與 IndexedDB 降級模式 0 次網路下載、手機斷線自動重試恢復、0 console/page error。',
+    enDesc: 'Split the 6.25 MB (4.16 MB gzip) pitches.json into a 5 KB index plus 20 per-pitch JSON files loaded and cached on demand, and added a persistent dual-tier Cache API + IndexedDB store keyed by fixed asset version (desktop & mobile) so future JS updates reuse cached 3D models and motion data with zero asset re-downloads. Added live streaming MB/file progress, 15s stall timeout with up to 3 automatic retries, manual retry / clear-cache recovery UI, background-safe ld(), and inline SVG favicon. Verified via Playwright across desktop/mobile: 6 startup fetches on cold load, 0 network asset fetches on warm reload in both Cache API and IndexedDB fallback, transient timeout recovery, and 0 console/page errors.'
+  },
+  {
     ver: 'v2.9.6',
     time: '2026-12-07 21:06:22',
     cat: 'fix',
