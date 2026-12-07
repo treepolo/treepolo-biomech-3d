@@ -418,23 +418,26 @@ function pose(lm, ctx, ja, fi) {
   const out = {};
   const Pd = lm.thorax_dist, Pp = lm.thorax_prox;
   const yT = V.norm(V.sub(Pp, Pd));
-  let zr = V.norm(V.sub(l.R.sh, l.L.sh));
+  const shVec = V.norm(V.sub(l.R.sh, l.L.sh));
+  let zAp = shVec;
   if (lm.thorax_ap) {
     const za = orth(V.sub(lm.thorax_ap, Pp), yT);
-    zr = V.dot(za, zr) >= 0 ? za : V.mul(za, -1);
+    zAp = V.dot(za, shVec) >= 0 ? za : V.mul(za, -1);
   }
-  const th = frm(yT, zr);
+  const thAp = frm(yT, zAp);
+  const th = neutral ? thAp : frm(yT, orth(V.add(V.mul(zAp, 0.6), V.mul(shVec, 0.4)), yT));
   const mh = V.mul(V.add(l.R.hip, l.L.hip), 0.5);
   const zP = V.norm(V.sub(l.R.hip, l.L.hip));
   const tilt = ja && isFinite(ja.pelvis_angle_x) ? ja.pelvis_angle_x : 0.5 * Math.acos(Math.max(-1, Math.min(1, V.dot(yT, UP)))) * 180 / Math.PI;
   const y0 = orth(UP, zP), yP = rotAbout(y0, zP, -tilt * D2R);
   const pel = { y: yP }; pel.z = orth(zP, yP); pel.x = V.cross(pel.y, pel.z);
-  const sTW = sc.thW, sTY = sc.thY, cs = sc.cs, csf = sc.csf, sHd = sc.hd;
+  const sTW = sc.thW, cs = sc.cs, csf = sc.csf, sHd = sc.hd;
+  const sTYf = Math.max(0.65 * csf, Math.min(1.25 * csf, V.len(V.sub(Pp, Pd)) / meta.thlen));
 
-  out.thorax = { O: Pd, F: th, S: [sTW, sTY, sTW] };
+  out.thorax = { O: Pd, F: th, S: [sTW, sTYf, sTW] };
   out.pelvis = { O: mh, F: pel, S: [sc.pel, sc.pel, Math.max(0.88 * sc.pel, Math.min(1.02 * sc.pel, sc.hipw))] };
   const mc = segInfo.meshC7;
-  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sTW), V.mul(th.y, mc[1] * sc.th)), V.mul(th.z, mc[2] * sTW))), F: null, S: [sHd, sHd, sHd] };
+  out.head = { O: V.add(Pd, V.add(V.add(V.mul(th.x, mc[0] * sTW), V.mul(th.y, mc[1] * sTYf)), V.mul(th.z, mc[2] * sTW))), F: null, S: [sHd, sHd, sHd] };
   {
     const xt = th.x, xh = orth(fwd, th.y);
     const ang = Math.max(-1.3, Math.min(1.3, Math.atan2(V.dot(V.cross(xt, xh), th.y), V.dot(xt, xh))));
@@ -482,12 +485,12 @@ function pose(lm, ctx, ja, fi) {
       const F0 = place(nm, SPN_CI[nm]);
       const ny = V.dot(F0.y, tg) > 0.5 ? tg : F0.y, nz = orth(F0.z, ny);
       const F = { x: V.cross(ny, nz), y: ny, z: nz };
-      const sg = { O: null, F, S: [sTW, sTY, sTW] };
+      const sg = { O: null, F, S: [sTW, sTYf, sTW] };
       const pc = V.add(posH, wv(sg, off[i]));
       sg.O = V.sub(pc, wv(sg, loc(nm, sub3(pb(nm), SP.Ob[nm]))));
       out[nm] = sg;
     }
-    out.lumbar4.k = span / (spb * sTY);
+    out.lumbar4.k = span / (spb * sTYf);
   }
 
   const sigma = neutral || !E ? 0 : smooth01(E.fp100, E.mer, fi);
@@ -574,20 +577,8 @@ function pose(lm, ctx, ja, fi) {
     out[S + '_foot'] = { O: q.ankle, F: ff, S: [csf, csf, csf] };
     out[S + '_toeBend'] = (!neutral && ctx.fpre) ? (out[S + '_btRaw'] || 0) : 0;
 
-    // ---- 上肢：實測肩角軸向 + 肘屈曲 + 逐幀精準骨長 ----
-    const ua = V.norm(V.sub(q.el, q.sh)), wa = V.norm(V.sub(q.wr, q.el));
-    let na = V.cross(ua, wa); const sa = V.len(na); na = V.norm(na);
-    const we = smooth01(0.12, 0.4, sa), humY = V.norm(V.sub(q.sh, q.el));
-    const za = shoulderAxialZ(th, ja, isT ? 'shoulder' : 'glove_shoulder', S, humY) || V.add(V.mul(na, we), V.mul(th.z, 1 - we));
-    const hu = frm(humY, za);
-    const sHf = neutral ? s.H : clampS(V.len(V.sub(q.sh, q.el)) / mS.lenH, s.H);
-    out[S + '_humerus'] = { O: q.sh, F: hu, S: [cs, sHf, cs] };
-    const ul = frm(V.norm(V.sub(q.el, q.wr)), hu.z);
-    const sAf = neutral ? s.A : clampS(V.len(V.sub(q.el, q.wr)) / mS.lenA, s.A);
-    out[S + '_ulna'] = { O: q.el, F: ul, S: [cs, sAf, cs] };
-    out[S + '_elbowFlex'] = Math.acos(Math.max(-1, Math.min(1, V.dot(ua, wa)))) * 180 / Math.PI;
-
-    // ---- 肩胛骨：正則化 3-DOF 肩胛-胸廓橢球貼合（IR/PT/UR 生理限幅＋防穿胸腔重罰＋溫和貼面，杜絕 MER 時內緣插肋骨或下角翹飛） ----
+    // ---- 肩胛骨：完整保留 v2.7 正則化 3-DOF 肩胛-胸廓橢球貼合 ----
+    const ua = V.norm(V.sub(q.el, q.sh));
     const ay = V.dot(ua, th.y);
     const phi = Math.acos(Math.max(-1, Math.min(1, -ay))) / D2R;
     const sg = isT ? sigma : 0;
@@ -600,10 +591,10 @@ function pose(lm, ctx, ja, fi) {
       const tsL = mS.scap_ts || [-0.067, -0.025, S === 'R' ? -0.105 : 0.105];
       const aiL = mS.scap_ai || [-0.050, -0.133, S === 'R' ? -0.071 : 0.071];
       const mbL = [0.5 * (tsL[0] + aiL[0]), 0.5 * (tsL[1] + aiL[1]), 0.5 * (tsL[2] + aiL[2])];
-      const shTh = [V.dot(V.sub(q.sh, Pd), th.x) / sTW, V.dot(V.sub(q.sh, Pd), th.y) / sTY, V.dot(V.sub(q.sh, Pd), th.z) / sTW];
+      const shTh = [V.dot(V.sub(q.sh, Pd), th.x) / sTW, V.dot(V.sub(q.sh, Pd), th.y) / sTYf, V.dot(V.sub(q.sh, Pd), th.z) / sTW];
       const rc = ribEll.c, rr = ribEll.r;
       const ell = p => ((p[0] - rc[0]) / rr[0]) ** 2 + ((p[1] - rc[1]) / rr[1]) ** 2 + ((p[2] - rc[2]) / rr[2]) ** 2;
-      const sy = sSc / sTY;
+      const sy = sSc / sTYf;
       const mv = (R, v) => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], (R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2]) * sy, R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
       const res6 = (ir, pt, ur) => {
         let Rm = M3.mul(M3.mul(M3.Ry(ir * D2R), M3.Rx(-ur * D2R)), M3.Rz(pt * D2R));
@@ -664,51 +655,94 @@ function pose(lm, ctx, ja, fi) {
         const def = lim - ell(p);
         if (def > maxDef) { maxDef = def; wp = p; }
       }
-      let pushLoc = [0, 0, 0];
       if (maxDef > 0 && wp) {
         const gx = (wp[0] - rc[0]) / (rr[0] * rr[0]), gy = (wp[1] - rc[1]) / (rr[1] * rr[1]), gz = (wp[2] - rc[2]) / (rr[2] * rr[2]);
         const gl = Math.hypot(gx, gy, gz) || 1;
         const push = Math.min(0.028, maxDef * 0.068) * sTW;
         const nx = gx / gl, ny = gy / gl, nz = gz / gl;
-        pushLoc = [nx * push, ny * push, nz * push];
-        scapO = V.add(q.sh, V.add(V.add(V.mul(th.x, pushLoc[0]), V.mul(th.y, pushLoc[1])), V.mul(th.z, pushLoc[2])));
+        scapO = V.add(q.sh, V.add(V.add(V.mul(th.x, nx * push), V.mul(th.y, ny * push)), V.mul(th.z, nz * push)));
       }
-      out[S + '_scapPush'] = pushLoc;
-    } else {
-      out[S + '_scapPush'] = [0, 0, 0];
     }
     let dR = M3.mul(M3.mul(M3.Ry(irS * D2R), M3.Rx(-urS * D2R)), M3.Rz(ptS * D2R));
     if (S === 'L') dR = M3.mirrorZ(dR);
-    out[S + '_scap'] = { O: scapO, F: frameMul(th, dR), S: [sSc, sSc, sSc] };
-    out[S + '_scapAng'] = { phi, UR: urS, IR: irS, PT: ptS };
+    const scapF = frameMul(th, dR);
+    const scap0 = { O: scapO, F: scapF, S: [sSc, sSc, sSc] };
 
-    // ---- 鎖骨（SC → AC，以 th.y 為參考軸避免共線奇異） ----
+    // ---- 閉鍊肩帶：鎖骨生理胸鎖包絡 + 剛體定長投影，並同步驅動 scap.O 與 humerus.O（零脫位／零穿肋／零浮空） ----
     const SCw = toWorld(out.thorax, bindLoc('thorax', mS.SC));
-    const ACw = toWorld(out[S + '_scap'], bindLoc(S + '_scap', mS.AC));
-    const dv = V.sub(ACw, SCw), dl = V.len(dv) || 1e-6;
-    const cy = V.mul(dv, 1 / dl), cx = orth(th.y, cy);
-    out[S + '_clav'] = { O: SCw, F: { x: cx, y: cy, z: V.cross(cx, cy) }, S: [sTW, Math.max(0.8, Math.min(1.25, dl / mS.lenC)), sTW] };
-
-    // ---- 前臂旋前（橈骨繞 Hr→Hu 軸旋轉） ----
-    const manzi = neutral ? -90 : (isT ? pronManzi(fi, E) : LIT.pron.glove);
-    const dth = (90 + manzi) * D2R;
-    const rF = frameMul(ul, rotMat(mS.axis_loc, ctx.pronSign[S] * dth));
-    out[S + '_radius'] = { O: toWorld(out[S + '_ulna'], bindLoc(S + '_ulna', mS.Hr)), F: rF, S: [cs, sAf, cs] };
-    out[S + '_pron'] = manzi;
-
-    // ---- 手（與足部相同，採等比縮放 csf，避免手套側標記點偏移把手指拉長變形） ----
-    const wrW = toWorld(out[S + '_radius'], bindLoc(S + '_radius', mS.wr));
-    out[S + '_hand'] = { O: wrW, F: frm(V.norm(V.sub(q.wr, q.hd)), rF.z), S: [csf, csf, csf] };
-    out[S + '_wristErr'] = V.len(V.sub(wrW, q.wr));
+    const AC0 = toWorld(scap0, bindLoc(S + '_scap', mS.AC));
+    const ACp = projectClavAC(th, SCw, AC0, S, mS.lenC, sTW, sTYf);
+    const ghW = V.add(scapO, V.sub(ACp, AC0));
+    out[S + '_scap'] = { O: ghW, F: scapF, S: [sSc, sSc, sSc] };
+    out[S + '_scapAng'] = { phi, UR: urS, IR: irS, PT: ptS };
+    out[S + '_clav'] = buildClavSeg(SCw, ACp, th, sTW);
+    out[S + '_dGH'] = [V.dot(V.sub(ghW, q.sh), th.x), V.dot(V.sub(ghW, q.sh), th.y), V.dot(V.sub(ghW, q.sh), th.z)];
+    out[S + '_armRef'] = { qsh: q.sh, el: q.el, wr: q.wr, hd: q.hd, thAp, ja, fi, isT };
+    rebuildArm(out, S, ghW, q, s, mS, thAp, ja, fi, E, cs, csf, ctx.pronSign, isT, neutral);
   }
   return out;
 }
 
-/* ===== 肩胛骨跨幀零相位平滑（保留 v2.7 原始姿勢與鎖骨幾何，只消除高頻抖動） ===== */
+/* ===== 鎖骨 AC 端投影至無第 1～2 肋碰撞的生理胸鎖活動區間 ===== */
+function projectClavAC(th, SCw, ACw, S, lenC, sTW, sTYf) {
+  const sgn = S === 'R' ? 1 : -1;
+  const nomC = lenC * sTW;
+  const dv = V.sub(ACw, SCw);
+  const cLoc = [V.dot(dv, th.x), V.dot(dv, th.y), sgn * V.dot(dv, th.z)];
+  const ret = Math.atan2(-cLoc[0], Math.max(1e-4, cLoc[2])) / D2R;
+  const elev = Math.atan2(cLoc[1], Math.hypot(cLoc[0], cLoc[2])) / D2R;
+  const sYr = Math.max(0.78, Math.min(1.10, sTYf / sTW));
+  const r0 = 15.5, slope = 1.06 / sYr;
+  let pElev = Math.max(-2.0, Math.min(28.0, elev));
+  let pRet = Math.max(-15.0, Math.min(42.0, ret));
+  const val = slope * pElev - pRet + r0;
+  if (val < 0) {
+    const t = -val / (1 + slope * slope);
+    pRet = Math.max(-15.0, Math.min(42.0, pRet - t));
+    pElev = Math.max(-2.0, Math.min(28.0, pElev + slope * t));
+    const maxR = Math.min(42.0, r0 + slope * pElev);
+    if (pRet > maxR) pRet = maxR;
+  }
+  const elR = pElev * D2R, rtR = pRet * D2R;
+  const dx = -Math.cos(elR) * Math.sin(rtR) * nomC;
+  const dy = Math.sin(elR) * nomC;
+  const dz = sgn * Math.cos(elR) * Math.cos(rtR) * nomC;
+  return V.add(SCw, V.add(V.add(V.mul(th.x, dx), V.mul(th.y, dy)), V.mul(th.z, dz)));
+}
+
+function buildClavSeg(SCw, ACw, th, sTW) {
+  const dv = V.sub(ACw, SCw), dl = V.len(dv) || 1e-6;
+  const cy = V.mul(dv, 1 / dl), cx = orth(th.y, cy);
+  return { O: SCw, F: { x: cx, y: cy, z: V.cross(cx, cy) }, S: [sTW, sTW, sTW] };
+}
+
+function rebuildArm(po, S, ghW, q, s, mS, thAp, ja, fi, E, cs, csf, pronSign, isT, neutral) {
+  const ua = V.norm(V.sub(q.el, ghW)), wa = V.norm(V.sub(q.wr, q.el));
+  let na = V.cross(ua, wa); const sa = V.len(na); na = V.norm(na);
+  const we = smooth01(0.12, 0.4, sa), humY = V.norm(V.sub(ghW, q.el));
+  const za = shoulderAxialZ(thAp, ja, isT ? 'shoulder' : 'glove_shoulder', S, humY) || V.add(V.mul(na, we), V.mul(thAp.z, 1 - we));
+  const hu = frm(humY, za);
+  const sHf = neutral ? s.H : Math.max(s.H * 0.72, Math.min(s.H * 1.25, V.len(V.sub(ghW, q.el)) / mS.lenH));
+  po[S + '_humerus'] = { O: ghW, F: hu, S: [cs, sHf, cs] };
+  const ul = frm(V.norm(V.sub(q.el, q.wr)), hu.z);
+  const sAf = neutral ? s.A : Math.max(s.A * 0.85, Math.min(s.A * 1.15, V.len(V.sub(q.el, q.wr)) / mS.lenA));
+  po[S + '_ulna'] = { O: q.el, F: ul, S: [cs, sAf, cs] };
+  po[S + '_elbowFlex'] = Math.acos(Math.max(-1, Math.min(1, V.dot(ua, wa)))) * 180 / Math.PI;
+  const manzi = neutral ? -90 : (isT ? pronManzi(fi, E) : LIT.pron.glove);
+  const dth = (90 + manzi) * D2R;
+  const rF = frameMul(ul, rotMat(mS.axis_loc, pronSign[S] * dth));
+  po[S + '_radius'] = { O: toWorld(po[S + '_ulna'], bindLoc(S + '_ulna', mS.Hr)), F: rF, S: [cs, sAf, cs] };
+  po[S + '_pron'] = manzi;
+  const wrW = toWorld(po[S + '_radius'], bindLoc(S + '_radius', mS.wr));
+  po[S + '_hand'] = { O: wrW, F: frm(V.norm(V.sub(q.wr, q.hd)), rF.z), S: [csf, csf, csf] };
+  po[S + '_wristErr'] = V.len(V.sub(wrW, q.wr));
+}
+
+/* ===== 肩胛骨與閉鍊肩帶跨幀零相位平滑（保留 v2.7 肩胛機制，確保平滑後仍 0 穿肋、0 脫位） ===== */
 function smoothScaps(poses, ctx) {
   const N = poses.length;
   if (N < 3) return;
-  const meta = ctx.meta, sTW = ctx.sc.thW;
+  const sc = ctx.sc, meta = ctx.meta, sTW = sc.thW, cs = sc.cs, csf = sc.csf;
   const sm = (arr, passes) => {
     let a = arr.slice(), b = new Float64Array(N);
     for (let p = 0; p < passes; p++) {
@@ -719,25 +753,28 @@ function smoothScaps(poses, ctx) {
     return a;
   };
   for (const S of ['R', 'L']) {
-    const mS = meta[S], scL = bindLoc('thorax', mS.SC), acL = bindLoc(S + '_scap', mS.AC);
+    const mS = meta[S], s = sc[S], scL = bindLoc('thorax', mS.SC), acL = bindLoc(S + '_scap', mS.AC);
     const ur = sm(poses.map(p => p[S + '_scapAng'].UR), 6);
     const ir = sm(poses.map(p => p[S + '_scapAng'].IR), 6);
     const pt = sm(poses.map(p => p[S + '_scapAng'].PT), 6);
-    const px = sm(poses.map(p => (p[S + '_scapPush'] || [0, 0, 0])[0]), 6);
-    const py = sm(poses.map(p => (p[S + '_scapPush'] || [0, 0, 0])[1]), 6);
-    const pz = sm(poses.map(p => (p[S + '_scapPush'] || [0, 0, 0])[2]), 6);
+    const gx = sm(poses.map(p => (p[S + '_dGH'] || [0, 0, 0])[0]), 6);
+    const gy = sm(poses.map(p => (p[S + '_dGH'] || [0, 0, 0])[1]), 6);
+    const gz = sm(poses.map(p => (p[S + '_dGH'] || [0, 0, 0])[2]), 6);
     for (let i = 0; i < N; i++) {
-      const po = poses[i], th = po.thorax.F, qsh = po[S + '_humerus'].O;
+      const po = poses[i], th = po.thorax.F, sTYf = po.thorax.S[1], ref = po[S + '_armRef'];
       let dR = M3.mul(M3.mul(M3.Ry(ir[i] * D2R), M3.Rx(-ur[i] * D2R)), M3.Rz(pt[i] * D2R));
       if (S === 'L') dR = M3.mirrorZ(dR);
-      const scapO = V.add(qsh, V.add(V.add(V.mul(th.x, px[i]), V.mul(th.y, py[i])), V.mul(th.z, pz[i])));
-      po[S + '_scap'] = { O: scapO, F: frameMul(th, dR), S: po[S + '_scap'].S };
-      po[S + '_scapAng'].UR = ur[i]; po[S + '_scapAng'].IR = ir[i]; po[S + '_scapAng'].PT = pt[i];
+      const scapF = frameMul(th, dR);
+      const gh0 = V.add(ref.qsh, V.add(V.add(V.mul(th.x, gx[i]), V.mul(th.y, gy[i])), V.mul(th.z, gz[i])));
+      const scap0 = { O: gh0, F: scapF, S: po[S + '_scap'].S };
       const SCw = toWorld(po.thorax, scL);
-      const ACw = toWorld(po[S + '_scap'], acL);
-      const dv = V.sub(ACw, SCw), dl = V.len(dv) || 1e-6;
-      const cy = V.mul(dv, 1 / dl), cx = orth(th.y, cy);
-      po[S + '_clav'] = { O: SCw, F: { x: cx, y: cy, z: V.cross(cx, cy) }, S: [sTW, Math.max(0.8, Math.min(1.25, dl / mS.lenC)), sTW] };
+      const AC0 = toWorld(scap0, acL);
+      const ACp = projectClavAC(th, SCw, AC0, S, mS.lenC, sTW, sTYf);
+      const ghW = V.add(gh0, V.sub(ACp, AC0));
+      po[S + '_scap'] = { O: ghW, F: scapF, S: po[S + '_scap'].S };
+      po[S + '_scapAng'].UR = ur[i]; po[S + '_scapAng'].IR = ir[i]; po[S + '_scapAng'].PT = pt[i];
+      po[S + '_clav'] = buildClavSeg(SCw, ACp, th, sTW);
+      rebuildArm(po, S, ghW, { sh: ref.qsh, el: ref.el, wr: ref.wr, hd: ref.hd }, s, mS, ref.thAp, ref.ja, ref.fi, ctx.E, cs, csf, ctx.pronSign, ref.isT, false);
     }
   }
 }

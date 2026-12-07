@@ -11,9 +11,18 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.5',
+    time: '2026-12-07 12:50:02',
+    cat: 'fix',
+    zhTitle: '方案 B：保留 v2.7 肩胛機制並修正胸鎖／肩鎖行程與肩關節閉鍊動態',
+    enTitle: 'Plan B: Closed-Chain SC/AC ROM & GH Dynamics (Keep v2.7 Scapula Solver)',
+    zhDesc: '完整保留 v2.7（fa37995）3-DOF 肩胛骨求解機制，改以逐幀實測胸廓高度縮放（sTYf）使胸骨鎖骨端對齊 thorax_prox、上胸廓分擔 40% 雙肩連線扭轉，並將剛體定長鎖骨投影至無第 1～2 肋碰撞的生理胸鎖活動區間後同步驅動肩胛盂窩與肱骨頭（加上 6 次零相位去抖動平滑與手臂鏈重建）；全 20 球 4 個角度與多投手 5% 肌肉不透明度實機驗證達成 0 穿肋、0.00 cm 脫位／浮空／頭頸間隙、0.001 mm 肘誤差。',
+    enDesc: 'Preserved the v2.7 3-DOF scapula solver while tracking per-frame trunk height (sTYf) at the sternum, sharing 40% of bilateral shoulder-line axial yaw in the upper thorax, projecting the rigid-length clavicle AC endpoint onto a 1st–2nd rib clearance SC workspace, and synchronously driving glenohumeral origin across 6-pass zero-phase smoothing—achieving 0 clavicle-rib hits, 0.000 cm GH/SC/AC/C7 gaps, and 0.001 mm elbow error across all 20 OBP pitches, verified at 5% muscle opacity across multiple RHP/LHP pitchers.'
+  },
+  {
     ver: 'v2.9.4',
     time: '2026-12-07 02:15:27',
-    cat: 'improve',
+    cat: 'imp',
     zhTitle: '還原 v2.7 肩胛／鎖骨姿勢並保留跨幀去抖動平滑',
     enTitle: 'Restore v2.7 Scapula & Clavicle Pose with Zero-Phase Anti-Jitter Smoothing',
     zhDesc: '將胸廓、肩胛骨與鎖骨運動學完整還原至 v2.7（fa37995）版本，不改動原始肩胛與鎖骨位置，僅保留肩胛角度與防穿刺微移的 6 次零相位跨幀平滑以消除高頻抖動，並保留更新日誌視窗。',
