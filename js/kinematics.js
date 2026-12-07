@@ -673,12 +673,14 @@ function pose(lm, ctx, ja, fi) {
     const AC0 = toWorld(scap0, bindLoc(S + '_scap', mS.AC));
     const ACp = projectClavAC(th, SCw, AC0, S, mS.lenC, sTW, sTYf);
     const ghW = V.add(scapO, V.sub(ACp, AC0));
+    const dW = V.sub(ghW, q.sh);
+    const qArm = { sh: ghW, el: V.add(q.el, dW), wr: V.add(q.wr, dW), hd: V.add(q.hd, dW) };
     out[S + '_scap'] = { O: ghW, F: scapF, S: [sSc, sSc, sSc] };
     out[S + '_scapAng'] = { phi, UR: urS, IR: irS, PT: ptS };
     out[S + '_clav'] = buildClavSeg(SCw, ACp, th, sTW);
-    out[S + '_dGH'] = [V.dot(V.sub(ghW, q.sh), th.x), V.dot(V.sub(ghW, q.sh), th.y), V.dot(V.sub(ghW, q.sh), th.z)];
+    out[S + '_dGH'] = [V.dot(dW, th.x), V.dot(dW, th.y), V.dot(dW, th.z)];
     out[S + '_armRef'] = { qsh: q.sh, el: q.el, wr: q.wr, hd: q.hd, thAp, ja, fi, isT };
-    rebuildArm(out, S, ghW, q, s, mS, thAp, ja, fi, E, cs, csf, ctx.pronSign, isT, neutral);
+    rebuildArm(out, S, ghW, qArm, s, mS, thAp, ja, fi, E, cs, csf, ctx.pronSign, isT, neutral);
   }
   return out;
 }
@@ -739,7 +741,7 @@ function rebuildArm(po, S, ghW, q, s, mS, thAp, ja, fi, E, cs, csf, pronSign, is
 }
 
 /* ===== 肩胛骨與閉鍊肩帶跨幀零相位平滑（保留 v2.7 肩胛機制，確保平滑後仍 0 穿肋、0 脫位） ===== */
-function smoothScaps(poses, ctx) {
+function smoothScaps(poses, ctx, fr) {
   const N = poses.length;
   if (N < 3) return;
   const sc = ctx.sc, meta = ctx.meta, sTW = sc.thW, cs = sc.cs, csf = sc.csf;
@@ -774,7 +776,25 @@ function smoothScaps(poses, ctx) {
       po[S + '_scap'] = { O: ghW, F: scapF, S: po[S + '_scap'].S };
       po[S + '_scapAng'].UR = ur[i]; po[S + '_scapAng'].IR = ir[i]; po[S + '_scapAng'].PT = pt[i];
       po[S + '_clav'] = buildClavSeg(SCw, ACp, th, sTW);
-      rebuildArm(po, S, ghW, { sh: ref.qsh, el: ref.el, wr: ref.wr, hd: ref.hd }, s, mS, ref.thAp, ref.ja, ref.fi, ctx.E, cs, csf, ctx.pronSign, ref.isT, false);
+      const dW = V.sub(ghW, ref.qsh);
+      const qArm = { sh: ghW, el: V.add(ref.el, dW), wr: V.add(ref.wr, dW), hd: V.add(ref.hd, dW) };
+      po[S + '_dGHw'] = dW;
+      rebuildArm(po, S, ghW, qArm, s, mS, ref.thAp, ref.ja, ref.fi, ctx.E, cs, csf, ctx.pronSign, ref.isT, false);
+      if (fr && fr[i]) {
+        const lm = fr[i].lm;
+        const lm0 = fr[i].lm0 || (fr[i].lm0 = {});
+        const pfx = ref.isT ? '' : 'glove_';
+        if (!lm0[pfx + 'shoulder_jc']) {
+          lm0[pfx + 'shoulder_jc'] = ref.qsh;
+          lm0[pfx + 'elbow_jc'] = ref.el;
+          lm0[pfx + 'wrist_jc'] = ref.wr;
+          lm0[pfx + 'hand_jc'] = ref.hd;
+        }
+        lm[pfx + 'shoulder_jc'] = qArm.sh;
+        lm[pfx + 'elbow_jc'] = qArm.el;
+        lm[pfx + 'wrist_jc'] = qArm.wr;
+        lm[pfx + 'hand_jc'] = qArm.hd;
+      }
     }
   }
 }

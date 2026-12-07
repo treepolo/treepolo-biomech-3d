@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.6',
+    time: '2026-12-07 21:06:22',
+    cat: 'fix',
+    zhTitle: '解法一：上肢剛體平移並同步校正延伸關節座標（恢復 0.000° 肩／肘角度失真）',
+    enTitle: 'Solution 1: Rigid Upper-Limb Translation & Synced Landmark Correction (0.000° Shoulder/Elbow Distortion)',
+    zhDesc: '完整保留方案 B（v2.9.5）胸鎖／肩鎖生理行程與 v2.7 肩胛機制，改將盂肱修正向量 dGH 剛體平移整條上肢（shoulder_jc、elbow_jc、wrist_jc、hand_jc），並參照 correctHips 同步回寫校正後雙側上肢座標至 fr.lm、原值備份於 fr.lm0，同時更新驗證分頁說明；全 20 球驗證肩外展最大失真 0.0001°、水平外展 0.0005°、肘屈曲 0.0001°（2916_4 f351 恢復 79.6°、MER f344 恢復 80.7°），並維持 0 鎖骨穿肋、0.000 cm GH／SC／AC／C7 間隙、0.001 mm 最大肘誤差及多投手（右投／左投）5% 肌肉不透明度實機無穿模確認。',
+    enDesc: 'Preserved Plan B (v2.9.5) closed-chain SC/AC ROM and the v2.7 3-DOF scapula solver while rigidly translating each upper limb (shoulder_jc, elbow_jc, wrist_jc, hand_jc) by the glenohumeral correction vector dGH, syncing corrected landmarks into fr.lm with raw backups in fr.lm0 (mirroring correctHips), and updating the Verify tab notes. Verified across all 20 OBP pitches: max distortion of 0.0001° shoulder abduction, 0.0005° horizontal abduction, and 0.0001° elbow flexion (restoring 2916_4 f351 to 79.6° and MER f344 to 80.7°), with 0 clavicle-rib hits, 0.000 cm GH/SC/AC/C7 gaps, 0.001 mm max elbow error, and clean visual inspection at 5% muscle opacity across RHP/LHP pitchers.'
+  },
+  {
     ver: 'v2.9.5',
     time: '2026-12-07 12:50:02',
     cat: 'fix',

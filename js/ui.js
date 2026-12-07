@@ -221,7 +221,7 @@ async function loadPitch(d, opt) {
     }
     poses = []; for (let i = 0; i < N; i++) poses.push(pose(fr[i].lm, ctx, fr[i].jc || fr[i].ja, i));
   }
-  smoothScaps(poses, ctx);
+  smoothScaps(poses, ctx, fr);
   const nl = neutralLm(MAN.meta, sc, h.T), nAnk = Math.min(nl.rear_ankle_jc[2], nl.lead_ankle_jc[2]);
   const pn = pose(nl, { T: h.T, sc, aMin: { R: nAnk, L: nAnk }, fwd: [1, 0, 0], segInfo, E: null, meta: MAN.meta, pronSign: ps, neutral: true }, null, 0);
   await pr(0.27, '計算 DQS 雙四元數變換…');
@@ -544,6 +544,7 @@ function updateVerifyStatic() {
   $('v-notes').innerHTML =
     '<u>3D 解剖資產與演算法（v2.0）：</u>本版採用 <b>Z-Anatomy (CC BY-SA 4.0)</b> 高精解剖骨骼、肌肉（含每條肌肉原生解剖肌腱段、真實肩胛下肌與獨立髕骨）與獨立肌腱／腱膜／支持帶／韌帶（阿基里斯腱、髂脛束、胸腰筋膜、腹白線、腕踝支持帶、十字韌帶等）。視覺層全面升級為 <b>Scale-then-DQS 雙四元數蒙皮</b>（搭配骨面距離＋網格拉普拉斯平滑權重與保層次骨面包繞）；生物力學計算層完全解耦，由骨面起止點解剖 MTU 路徑獨立計算 L(t)、ΔL%、dL/dt 與 d²L/dt²。<br>' +
     '<u>髖點校正（估算）：</u>Driveline 的髖點由「ASIS 距離×1.5」算出；此處假設前後、左右、上下三個偏移都被放大 1.5 倍並除回。髖 x/y 與膝角依同一套座標軸前後重算的差值校正，髖 z 與 centerofmass 維持 Driveline 原值。<br>' +
+    '<u>肩帶閉鍊校正（方案 B＋上肢剛體平移）：</u>保留 v2.7 肩胛骨 3-DOF 貼合，胸骨高度逐幀追蹤實測 thorax_prox、上胸廓分擔 40% 雙肩扭轉並以剛體定長鎖骨限制胸鎖生理行程；盂肱修正位移同步剛體平移整條上肢（shoulder_jc、elbow_jc、wrist_jc、hand_jc，原值備份於 lm0），確保肩外展／水平外展／外旋與肘屈曲維持 0.0° 失真。<br>' +
     '<u>實測與文獻估計（◇）：</u>骨盆、胸廓、頭、肱骨（含實測肩角 Z-Y-Z 軸向）、股骨（含實測髖角 X-Y-Z 軸向）、脛骨、足、手來自 OBP 18 標記點與 25 條關節角；肩胛骨（2-DOF 肩胛-胸廓橢球貼合）、鎖骨與前臂旋前（Manzi 2023）為文獻估計。脊柱 T2–T12 與 L1–L5 採單一連續三次 Hermite 曲線；髕骨沿股骨滑車弧面隨膝屈曲滑動。<br>' +
     '<u>授權：</u>OBP CC BY-NC-SA 4.0（Driveline Baseball）；Z-Anatomy CC BY-SA 4.0（Gauthier Kervyn，衍生自 BodyParts3D CC BY-SA 2.1 JP, DBCLS）。';
 }
