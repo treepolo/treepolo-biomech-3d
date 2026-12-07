@@ -577,7 +577,7 @@ async function loadPitch(d, opt) {
   buildSceneForPitch();
   if (d.mph) $('import-msg').textContent = '內建 ' + d.id + '（' + d.mph.toFixed(1) + ' mph，' + N + ' 幀 360 Hz＋力板 1080 Hz）';
   if (st.sel && !TIS.find(t => t.id === st.sel)) st.sel = null;
-  populateSelect(); refreshTblFuncs(); renderChips(); renderMarkers(); updateVerifyStatic(); updateEventBtns();
+  populateSelect(); refreshTblFuncs(); renderChips(); renderMarkers(); updateVerifyStatic(); updateEventBtns(); updLegend();
   await pr(0.98, '完成…');
   st.busy = false;
   setFrame(Math.min(st.f, N - 1));
@@ -604,9 +604,10 @@ function visible(t) {
 
 function colorVal(t, s) {
   const d = s.d;
-  if (st.color === 'vel') return st.abs ? Math.abs(s.v) / d.mV : s.v / d.mV;
-  if (st.color === 'acc') return st.abs ? Math.abs(s.a) / d.mA : s.a / d.mA;
-  return s.strain / d.mS;
+  if (d.iso) return 0;
+  if (st.color === 'vel') return st.abs ? Math.abs(s.v) / d.mV : (s.v >= 0 ? s.v / d.vPosS : s.v / d.vNegS);
+  if (st.color === 'acc') return st.abs ? Math.abs(s.a) / d.mA : (s.a >= 0 ? s.a / d.aPosS : s.a / d.aNegS);
+  return s.strain >= 0 ? s.strain / d.sPosS : s.strain / d.sNegS;
 }
 
 function selIds() {
@@ -836,7 +837,7 @@ function updateTable() {
   }).join('');
   $('tbl-body').querySelectorAll('tr').forEach(r => r.onclick = () => selectT(r.dataset.id));
 }
-function selectT(id) { st.sel = id || null; remapSel(); syncPicker(); renderInfo(); updateFrame(); }
+function selectT(id) { st.sel = id || null; remapSel(); syncPicker(); renderInfo(); updLegend(); updateFrame(); }
 function syncPicker() {
   const s = $('muscle-select'); if (!s) return;
   const t = TIS.find(x => x.id === st.sel);
@@ -903,6 +904,30 @@ function updateJA() {
 
 function syncSeg(gid, key, val) { $(gid).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[key] === String(val))); }
 
+function updLegend() {
+  const A = st.abs && st.color !== 'strain';
+  const ids = (typeof TIS !== 'undefined' && TIS.length) ? selIds() : [];
+  const d = (st.P && st.P.bio && ids.length) ? st.P.bio[ids[0]] : null;
+  let L;
+  if (d && !d.iso) {
+    if (st.color === 'vel') {
+      L = A ? ['0 cm/s', '最大 ' + d.mV.toFixed(1) + ' cm/s'] : ['縮短 −' + d.vNeg.toFixed(1) + ' cm/s', '拉長 +' + d.vPos.toFixed(1) + ' cm/s'];
+    } else if (st.color === 'acc') {
+      L = A ? ['0 cm/s²', '最大 ' + Math.round(d.mA) + ' cm/s²'] : ['負加速 −' + Math.round(d.aNeg) + ' cm/s²', '正加速 +' + Math.round(d.aPos) + ' cm/s²'];
+    } else {
+      L = ['最短 −' + d.sNeg.toFixed(1) + '%', '最長 +' + d.sPos.toFixed(1) + '%'];
+    }
+  } else {
+    L = A
+      ? { vel: ['0（各組織獨立）', '各組織最大 |dL/dt|'], acc: ['0（各組織獨立）', '各組織最大 |d²L/dt²|'] }[st.color]
+      : { vel: ['各組織最大縮短 (−)', '各組織最大拉長 (+)'], strain: ['各組織最短 (−)', '各組織最長 (+)'], acc: ['各組織最大負加速 (−)', '各組織最大正加速 (+)'] }[st.color];
+    if (d && d.iso) L = [L[0], L[1] + '（等長）'];
+  }
+  $('legend-neg').textContent = L[0]; $('legend-pos').textContent = L[1];
+  document.querySelector('.legend .bar').style.background = A ? 'linear-gradient(90deg,#64748b,#f59e0b,#ef4444)' : '';
+  $('abs-wrap').style.display = st.color === 'strain' ? 'none' : '';
+}
+
 function bind() {
   $('sel-vis').value = st.vis; document.body.dataset.skin = st.skin; syncSeg('skin-group', 'skin', st.skin);
   $('skin-group').querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -918,7 +943,7 @@ function bind() {
     const E = st.P.E, i = { pkh: E.pkh, fp100: E.fp100, mer: E.mer, br: E.br, mir: E.mir }[b.dataset.ev];
     st.playing = false; $('txt-play').textContent = '播放'; setFrame(i);
   });
-  $('side-group').querySelectorAll('button').forEach(b => b.onclick = () => { st.side = b.dataset.side; syncSeg('side-group', 'side', st.side); remapSel(); syncPicker(); renderInfo(); updateFrame(); });
+  $('side-group').querySelectorAll('button').forEach(b => b.onclick = () => { st.side = b.dataset.side; syncSeg('side-group', 'side', st.side); remapSel(); syncPicker(); renderInfo(); updLegend(); updateFrame(); });
   $('cam-group').querySelectorAll('button').forEach(b => b.onclick = () => { st.cam = b.dataset.cam; syncSeg('cam-group', 'cam', st.cam); applyCam(false); });
   $('bone-op').value = st.boneOp; $('lbl-bone-op').textContent = Math.round(st.boneOp * 100) + '%';
   $('mus-sc').value = st.musOp; $('lbl-mus-sc').textContent = Math.round(st.musOp * 100) + '%';
@@ -928,13 +953,6 @@ function bind() {
   $('mus-sc').oninput = e => { st.musOp = +e.target.value; $('lbl-mus-sc').textContent = Math.round(st.musOp * 100) + '%'; updateFrame(); };
   if ($('chk-lit')) $('chk-lit').onchange = e => { st.lit = e.target.checked; updateFrame(); };
   $('chk-skin').onchange = e => { st.showBone = e.target.checked; updateFrame(); };
-  const updLegend = () => {
-    const A = st.abs && st.color !== 'strain';
-    const L = A ? { vel: ['小 |dL/dt|', '大 |dL/dt|'], acc: ['小 |d²L/dt²|', '大 |d²L/dt²|'] }[st.color] : { vel: ['向心縮短 (−)', '離心拉長 (+)'], strain: ['比中立短 (−)', '比中立長 (+)'], acc: ['減速 / 負加速 (−)', '加速 / 正加速 (+)'] }[st.color];
-    $('legend-neg').textContent = L[0]; $('legend-pos').textContent = L[1];
-    document.querySelector('.legend .bar').style.background = A ? 'linear-gradient(90deg,#64748b,#f59e0b,#ef4444)' : '';
-    $('abs-wrap').style.display = st.color === 'strain' ? 'none' : '';
-  };
   $('sel-color').onchange = e => { st.color = e.target.value; updLegend(); updateFrame(); };
   $('chk-abs').onchange = e => { st.abs = e.target.checked; updLegend(); updateFrame(); };
   updLegend();
@@ -946,7 +964,7 @@ function bind() {
   $('grf-comp').onchange = e => { st.grfComp = e.target.value; drawGrf(); };
   $('chk-grf').onchange = e => { st.grfOn = e.target.checked; updateFrame(); };
   $('sel-vis').onchange = e => { st.vis = e.target.value; updateFrame(); };
-  $('sel-smooth').onchange = e => { st.smooth = +e.target.value; computeBio().then(updateFrame); };
+  $('sel-smooth').onchange = e => { st.smooth = +e.target.value; computeBio().then(() => { updLegend(); updateFrame(); }); };
   $('muscle-select').onchange = e => selectT(e.target.value);
   $('sort-group').querySelectorAll('button').forEach(b => b.onclick = () => { st.sort = b.dataset.sort; syncSeg('sort-group', 'sort', st.sort); updateTable(); });
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; syncSeg('tabs', 'tab', st.tab); ['charts', 'table', 'verify'].forEach(k => $('tab-' + k).classList.toggle('hidden', k !== st.tab)); updateFrame(); });

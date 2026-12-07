@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.9',
+    time: '2026-12-08 02:05:44',
+    cat: 'feat',
+    zhTitle: '軟組織著色改為各組織獨立動態極值比例尺（伸長率／速度／加速度）',
+    enTitle: 'Per-Tissue Asymmetric Dynamic Color Normalization (Strain, Velocity & Acceleration)',
+    zhDesc: '每條肌肉與韌帶在伸長率 ΔL%、變化速度 dL/dt、加速度 d²L/dt² 三種著色模式下，皆改以「該軟組織自身於此投球動作算出的實測極值」各自校正色階：最大正值（最長／最快離心拉長／最大正加速度）精準對應最紅（+1.0），最大負值（最短／最快向心縮短／最大負加速度）精準對應最青藍（-1.0），不再受固定下限或正負單側較大值拖淡。極值於換球與切換平滑度時隨 computeBio() 一次算完快取（含 MTU 原始長度快取 P._raw，切換平滑度免重算 3D 幾何），逐幀著色維持 O(1) 查表零負擔；圖例兩端亦即時顯示所選組織的正負極值。',
+    enDesc: 'Each muscle and ligament now calibrates its own strain (ΔL%), velocity (dL/dt), and acceleration (d²L/dt²) color scale independently per pitch—mapping its own maximum positive excursion to deep red (+1.0) and maximum negative excursion to cyan (-1.0) with no hardcoded floors or symmetric peak dilution. Extrema are computed once per pitch or smoothing change in computeBio() (with raw MTU path length caching in P._raw so smoothing toggles skip 3D wrapping), keeping per-frame 3D coloring strictly O(1); the color legend dynamically displays the selected tissue endpoints.'
+  },
+  {
     ver: 'v2.9.8',
     time: '2026-12-08 01:33:09',
     cat: 'imp',

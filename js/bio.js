@@ -157,6 +157,7 @@ function evalMtuPts(mtu, A, outPts, wraps, side, po, sc, wStates) {
 async function computeBio(pr) {
   const P = st.P, N = P.N, times = P.fr.map(f => f.t), pass = st.smooth, sc = P.ctx.sc;
   const bio = {};
+  if (!P._raw) P._raw = {};
   let ti = 0;
   if (!P.wraps) {
     P.wraps = P.poses.map(po => poseWraps(po, MAN.meta));
@@ -164,39 +165,56 @@ async function computeBio(pr) {
     initMeshWraps(TIS, P.pn, P.matsN, MAN.meta);
     initMeshWraps(TENDS, P.pn, P.matsN, MAN.meta);
   }
+  const safeS = (side, peak) => Math.max(side, peak * 0.01, 1e-6);
   for (const t of TIS) {
-    const raw = new Float64Array(N);
-    let L0;
-    if (t.kind === 'm') {
-      const mtu = t.m.mtu;
-      const ws = mtuWrapSpec(t.key, t.side);
-      t.mtuWraps = ws;
-      const wStates = ws ? ws.map(() => ({ p: null })) : null;
-      L0 = evalMtuPts(mtu, P.matsN.A, null, ws, t.side, P.pn, sc, wStates) * 100;
-      for (let i = 0; i < N; i++) raw[i] = evalMtuPts(mtu, P.mats[i].A, null, ws, t.side, P.poses[i], sc, wStates) * 100;
-    } else {
-      for (let i = 0; i < N; i++) raw[i] = uclLen(MAN.uclTab, P.poses[i][t.side + '_elbowFlex'])[t.tab] / 10;
-      L0 = uclLen(MAN.uclTab, 0)[t.tab] / 10;
+    let entry = P._raw[t.id];
+    const fromRaw = !!entry;
+    if (!entry) {
+      const raw = new Float64Array(N);
+      let L0;
+      if (t.kind === 'm') {
+        const mtu = t.m.mtu;
+        const ws = mtuWrapSpec(t.key, t.side);
+        t.mtuWraps = ws;
+        const wStates = ws ? ws.map(() => ({ p: null })) : null;
+        L0 = evalMtuPts(mtu, P.matsN.A, null, ws, t.side, P.pn, sc, wStates) * 100;
+        for (let i = 0; i < N; i++) raw[i] = evalMtuPts(mtu, P.mats[i].A, null, ws, t.side, P.poses[i], sc, wStates) * 100;
+      } else {
+        for (let i = 0; i < N; i++) raw[i] = uclLen(MAN.uclTab, P.poses[i][t.side + '_elbowFlex'])[t.tab] / 10;
+        L0 = uclLen(MAN.uclTab, 0)[t.tab] / 10;
+      }
+      let rMin = Infinity, rMax = -Infinity;
+      for (let i = 0; i < N; i++) { if (raw[i] < rMin) rMin = raw[i]; if (raw[i] > rMax) rMax = raw[i]; }
+      const iso = (rMax - rMin) < 1e-3 || (t.kind === 'm' && t.rigid);
+      if (iso) raw.fill(L0);
+      entry = P._raw[t.id] = { raw, L0, iso };
     }
-    let rMin = Infinity, rMax = -Infinity;
-    for (let i = 0; i < N; i++) { if (raw[i] < rMin) rMin = raw[i]; if (raw[i] > rMax) rMax = raw[i]; }
-    const iso = (rMax - rMin) < 1e-3 || (t.kind === 'm' && t.rigid);
-    if (iso) raw.fill(L0);
+    const { raw, L0, iso } = entry;
     const L = iso ? raw : binom(raw, Math.min(pass, 2));
     const v = iso ? new Float64Array(N) : binom(cdiff(L, times), pass);
     const a = iso ? new Float64Array(N) : binom(cdiff(v, times), pass);
-    let mV = 0, mA = 0, mS = 0;
+    let vPos = 0, vNeg = 0, aPos = 0, aNeg = 0, sPos = 0, sNeg = 0;
+    let lMin = Infinity, lMax = -Infinity;
+    const invL0 = 100 / (L0 || 1);
     for (let i = 0; i < N; i++) {
-      mV = Math.max(mV, Math.abs(v[i]));
-      mA = Math.max(mA, Math.abs(a[i]));
-      mS = Math.max(mS, Math.abs((L[i] - L0) / (L0 || 1) * 100));
+      const li = L[i], vi = v[i], ai = a[i], si = (li - L0) * invL0;
+      if (li < lMin) lMin = li;
+      if (li > lMax) lMax = li;
+      if (vi > vPos) vPos = vi; else if (-vi > vNeg) vNeg = -vi;
+      if (ai > aPos) aPos = ai; else if (-ai > aNeg) aNeg = -ai;
+      if (si > sPos) sPos = si; else if (-si > sNeg) sNeg = -si;
     }
+    const mV = Math.max(vPos, vNeg), mA = Math.max(aPos, aNeg), mS = Math.max(sPos, sNeg);
     bio[t.id] = {
       L, v, a, L0, iso,
-      mV: Math.max(mV, 1), mA: Math.max(mA, 20), mS: Math.max(mS, 3),
-      min: Math.min(...L), max: Math.max(...L)
+      vPos, vNeg, aPos, aNeg, sPos, sNeg,
+      mV: Math.max(mV, 1e-6), mA: Math.max(mA, 1e-6), mS: Math.max(mS, 1e-6),
+      vPosS: safeS(vPos, mV), vNegS: safeS(vNeg, mV),
+      aPosS: safeS(aPos, mA), aNegS: safeS(aNeg, mA),
+      sPosS: safeS(sPos, mS), sNegS: safeS(sNeg, mS),
+      min: lMin, max: lMax
     };
-    if (pr && (++ti % 32 === 0)) await pr(0.3 + 0.65 * ti / TIS.length, '計算肌肉 MTU 長度與速度 ' + ti + '/' + TIS.length);
+    if (pr && !fromRaw && (++ti % 32 === 0)) await pr(0.3 + 0.65 * ti / TIS.length, '計算肌肉 MTU 長度與速度 ' + ti + '/' + TIS.length);
   }
   P.bio = bio;
 }
