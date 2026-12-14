@@ -606,8 +606,14 @@ function colorVal(t, s) {
   const d = s.d;
   if (d.iso) return 0;
   if (st.color === 'vel') return st.abs ? Math.abs(s.v) / d.mV : (s.v >= 0 ? s.v / d.vPosS : s.v / d.vNegS);
-  if (st.color === 'acc') return st.abs ? Math.abs(s.a) / d.mA : (s.a >= 0 ? s.a / d.aPosS : s.a / d.aNegS);
-  return s.strain >= 0 ? s.strain / d.sPosS : s.strain / d.sNegS;
+  if (st.color === 'acc') {
+    const aa = Math.abs(s.a);
+    if (st.abs) return Math.min(1, aa / d.mA);
+    if (s.v > 0) return Math.min(1, aa / d.aEccS);
+    if (s.v < 0) return -Math.min(1, aa / d.aConS);
+    return 0;
+  }
+  return Math.max(-1, Math.min(1, (s.strain - d.sMid) / d.sHalf));
 }
 
 function selIds() {
@@ -908,19 +914,20 @@ function updLegend() {
   const A = st.abs && st.color !== 'strain';
   const ids = (typeof TIS !== 'undefined' && TIS.length) ? selIds() : [];
   const d = (st.P && st.P.bio && ids.length) ? st.P.bio[ids[0]] : null;
+  const fmtS = x => { const r = Math.round(x * 10) / 10; return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(1) + '%'; };
   let L;
   if (d && !d.iso) {
     if (st.color === 'vel') {
       L = A ? ['0 cm/s', '最大 ' + d.mV.toFixed(1) + ' cm/s'] : ['縮短 −' + d.vNeg.toFixed(1) + ' cm/s', '拉長 +' + d.vPos.toFixed(1) + ' cm/s'];
     } else if (st.color === 'acc') {
-      L = A ? ['0 cm/s²', '最大 ' + Math.round(d.mA) + ' cm/s²'] : ['負加速 −' + Math.round(d.aNeg) + ' cm/s²', '正加速 +' + Math.round(d.aPos) + ' cm/s²'];
+      L = A ? ['0 cm/s²', '最大 ' + Math.round(d.mA) + ' cm/s²'] : ['收縮 |a| ' + Math.round(d.aCon) + ' cm/s²', '離心 |a| ' + Math.round(d.aEcc) + ' cm/s²'];
     } else {
-      L = ['最短 −' + d.sNeg.toFixed(1) + '%', '最長 +' + d.sPos.toFixed(1) + '%'];
+      L = ['最短 ' + fmtS(d.sMin), '最長 ' + fmtS(d.sMax)];
     }
   } else {
     L = A
       ? { vel: ['0（各組織獨立）', '各組織最大 |dL/dt|'], acc: ['0（各組織獨立）', '各組織最大 |d²L/dt²|'] }[st.color]
-      : { vel: ['各組織最大縮短 (−)', '各組織最大拉長 (+)'], strain: ['各組織最短 (−)', '各組織最長 (+)'], acc: ['各組織最大負加速 (−)', '各組織最大正加速 (+)'] }[st.color];
+      : { vel: ['各組織最大縮短 (−)', '各組織最大拉長 (+)'], strain: ['各組織本球最短', '各組織本球最長'], acc: ['各組織最大收縮 |a|', '各組織最大離心 |a|'] }[st.color];
     if (d && d.iso) L = [L[0], L[1] + '（等長）'];
   }
   $('legend-neg').textContent = L[0]; $('legend-pos').textContent = L[1];

@@ -193,25 +193,31 @@ async function computeBio(pr) {
     const L = iso ? raw : binom(raw, Math.min(pass, 2));
     const v = iso ? new Float64Array(N) : binom(cdiff(L, times), pass);
     const a = iso ? new Float64Array(N) : binom(cdiff(v, times), pass);
-    let vPos = 0, vNeg = 0, aPos = 0, aNeg = 0, sPos = 0, sNeg = 0;
+    let vPos = 0, vNeg = 0, aEcc = 0, aCon = 0, mA = 0;
     let lMin = Infinity, lMax = -Infinity;
     const invL0 = 100 / (L0 || 1);
     for (let i = 0; i < N; i++) {
-      const li = L[i], vi = v[i], ai = a[i], si = (li - L0) * invL0;
+      const li = L[i], vi = v[i], ai = a[i];
       if (li < lMin) lMin = li;
       if (li > lMax) lMax = li;
       if (vi > vPos) vPos = vi; else if (-vi > vNeg) vNeg = -vi;
-      if (ai > aPos) aPos = ai; else if (-ai > aNeg) aNeg = -ai;
-      if (si > sPos) sPos = si; else if (-si > sNeg) sNeg = -si;
+      const aa = Math.abs(ai);
+      if (aa > mA) mA = aa;
+      if (vi > 0) { if (aa > aEcc) aEcc = aa; }
+      else if (vi < 0) { if (aa > aCon) aCon = aa; }
     }
-    const mV = Math.max(vPos, vNeg), mA = Math.max(aPos, aNeg), mS = Math.max(sPos, sNeg);
+    const mV = Math.max(vPos, vNeg);
+    const sMin = iso ? 0 : (lMin - L0) * invL0;
+    const sMax = iso ? 0 : (lMax - L0) * invL0;
+    const sMid = 0.5 * (sMin + sMax);
+    const sHalf = Math.max(0.5 * (sMax - sMin), 1e-6);
+    const mS = Math.max(Math.abs(sMin), Math.abs(sMax));
     bio[t.id] = {
       L, v, a, L0, iso,
-      vPos, vNeg, aPos, aNeg, sPos, sNeg,
+      vPos, vNeg, aEcc, aCon, sMin, sMax, sMid, sHalf,
       mV: Math.max(mV, 1e-6), mA: Math.max(mA, 1e-6), mS: Math.max(mS, 1e-6),
       vPosS: safeS(vPos, mV), vNegS: safeS(vNeg, mV),
-      aPosS: safeS(aPos, mA), aNegS: safeS(aNeg, mA),
-      sPosS: safeS(sPos, mS), sNegS: safeS(sNeg, mS),
+      aEccS: safeS(aEcc, mA), aConS: safeS(aCon, mA),
       min: lMin, max: lMax
     };
     if (pr && !fromRaw && (++ti % 32 === 0)) await pr(0.3 + 0.65 * ti / TIS.length, '計算肌肉 MTU 長度與速度 ' + ti + '/' + TIS.length);

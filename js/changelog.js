@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.9.10',
+    time: '2026-12-14 18:18:00',
+    cat: 'fix',
+    zhTitle: '修正伸長率色階上下界［最短, 最長］與加速度依離心／收縮方向分色',
+    enTitle: 'Fix Per-Tissue Strain [sMin, sMax] Range & Phase-Signed Eccentric/Concentric Acceleration Coloring',
+    zhDesc: '修正 v2.9.9 兩項著色判讀錯誤：1. 伸長率 ΔL% 改為直接以該軟組織於本球實測的 [最短 sMin, 最長 sMax] 完整對應最青藍 (−1.0) 到最紅 (+1.0)，解決全程大於或小於中立長度的肌肉（如背闊肌 +20.3%~+92.5%）圖例誤印假 −0.0% 且不到極色的問題；2. 加速度 d²L/dt² 改為依當下收縮/拉長方向（v 符號）分色——離心拉長期間 (v > 0) 的加速量值 |a| 對應紅系並以該組織離心最大 |a| 校正，向心縮短期間 (v < 0) 的加速量值 |a| 對應青藍系並以收縮最大 |a| 校正，消除煞車減速造成的正負反轉錯覺。',
+    enDesc: 'Fixed two color-mapping issues from v2.9.9: (1) Strain (ΔL%) now maps each tissue\'s actual measured pitch range [sMin, sMax] directly to cyan (−1.0) through red (+1.0), eliminating fake "−0.0%" / "+0.0%" legend labels and missing color range on the 53 one-sided muscles (e.g., latissimus dorsi +20.3% to +92.5%); (2) Acceleration coloring now splits by velocity sign: eccentric lengthening magnitude |a| (v > 0) scales in red by eccentric peak |a|, while concentric shortening magnitude |a| (v < 0) scales in cyan by concentric peak |a|, eliminating braking sign inversion.'
+  },
+  {
     ver: 'v2.9.9',
     time: '2026-12-08 02:05:44',
     cat: 'feat',
