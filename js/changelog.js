@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.10.1',
+    time: '2026-12-15 02:39:00',
+    cat: 'fix',
+    zhTitle: '股四頭肌滑車力臂與縫匠肌膝部路徑修正、消除 3D 過度曝光與肌腱融合看不見問題',
+    enTitle: 'Fix Quadriceps Trochlear Pulley Moment Arm, Sartorius Knee Path & 3D Overexposure / Emissive Blowout',
+    zhDesc: '修正三項力學計算與 3D 渲染問題：1. 修正股四頭肌（股直肌、股外／內／中間肌）膝伸力臂與髕骨滑移機構：改用連續矢狀面膝屈角 kneeSagRad 消除近伸直跳變、生物力學層維持 1:1 不可伸長髕韌帶滑移並補上股骨前滑車強制前側繞行（wrapCylLenHem）與髕骨上緣止點，使四條股四頭肌膝伸力臂回到實測約 4.5–4.8 cm（修復左股直肌於 f=330 前腳伸膝時被誤算成離心拉長之問題，正確回復向心縮短）；2. 為左右縫匠肌與股薄肌加上股骨內側後上髁繞行點並支援多段 MTU 就近圓柱繞行，確保近伸直時穩定保持屈膝力臂不翻面，同時於 DQS 載入後微調縫匠肌 3D 網格於股骨內側後上髁與脛骨鵝足區之解剖路徑；3. 3D 渲染啟用 ACES Filmic 色調映射並下調三點光強度與選取肌肉自發光（0.45 → 0.12），改採冷珍珠灰肌腱分色以清晰區隔溫暖象牙白骨骼，徹底解決骨頭死白過曝與選取肌肉橘色爆成螢光黃白的問題。',
+    enDesc: 'Fixed three biomechanical and rendering issues: (1) Corrected the quadriceps (RF/VL/VM/VI) knee extensor mechanism using a continuous sagittal knee angle kneeSagRad, 1:1 inextensible patellar tracking in buildBioPose, anterior trochlear groove hemisphere wrapping (wrapCylLenHem), and superior patellar pole insertions—restoring physiological 4.5–4.8 cm knee extensor moment arms and reversing left rectus femoris from false eccentric lengthening to concentric shortening during lead knee extension; (2) Added posterior medial femoral epicondyle via points (with closest-segment MTU wrapping) for bilateral sartorius and gracilis so knee flexor moment arms stay negative through full extension, plus anatomical 3D mesh refinement of the sartorius knee curve and pes anserinus insertion; (3) Enabled ACESFilmicToneMapping, calibrated 3-point lighting, reduced selected-muscle emissive from 0.45 to 0.12, and tinted tendon segments cool pearl-silver so bones retain crisp 3D shading, orange/amber highlights stay true to the colorbar, and distal tendons stand out cleanly against bone.'
+  },
+  {
     ver: 'v2.10.0',
     time: '2026-12-14 23:50:00',
     cat: 'fix',

@@ -13,12 +13,12 @@ const segzh = n => {
 let MAN, PD, BIN, MBIN, TBIN;
 let MUS = {}, TIS = [], TENDS = [];
 
-const ASSET_VER = 'z-anat-20261214-v2';
+const ASSET_VER = 'z-anat-20261214-v3';
 const ASSET_CACHE = 'treepolo-biomech-assets-' + ASSET_VER;
 const ASSET_IDB = 'treepolo-biomech-assets-db';
 const ASSET_STORE = 'files';
 const ASSET_RAW_BYTES = {
-  'assets/manifest.json': 200333,
+  'assets/manifest.json': 200385,
   'assets/pitches_index.json': 5002,
   'assets/bones.bin': 423780,
   'assets/muscles.bin': 3401008,
@@ -1146,6 +1146,7 @@ async function boot() {
     for (let i = 0; i < ms.length; i++) {
       const mu = unpackSkinnedMesh(ms[i], MBIN);
       remapToesDQS(mu, MAN);
+      if (ms[i].base && ms[i].base.toLowerCase() === 'sartorius') fixSartoriusMesh(mu, ms[i].side);
       MUS[ms[i].id] = mu;
       if (i % 48 === 47) await ld(25 + 15 * i / ms.length, '解碼肌肉網格 ' + (i + 1) + '/' + ms.length);
     }

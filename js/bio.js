@@ -30,6 +30,34 @@ function wrapCylLen(p1, p2, C, R, ax, nSide) {
   return Math.hypot(t1 + t2 + Re * thW, dz);
 }
 
+/* 單側半球強制繞行測地線（用於股骨前滑車：確保深屈膝 >90° 時仍沿前側 +nSide 滑車弧面滑移，不會跨 180° 跳到膝後） */
+function wrapCylLenHem(p1, p2, C, R, ax, nSide) {
+  const u1x = p1[0] - C[0], u1y = p1[1] - C[1], u1z = p1[2] - C[2];
+  const u2x = p2[0] - C[0], u2y = p2[1] - C[1], u2z = p2[2] - C[2];
+  const Lstr = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
+  if (Lstr < 1e-6) return Lstr;
+  const nsDot = nSide[0] * ax[0] + nSide[1] * ax[1] + nSide[2] * ax[2];
+  let e1x = nSide[0] - nsDot * ax[0], e1y = nSide[1] - nsDot * ax[1], e1z = nSide[2] - nsDot * ax[2];
+  const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+  e1x /= e1l; e1y /= e1l; e1z /= e1l;
+  const e2x = ax[1] * e1z - ax[2] * e1y, e2y = ax[2] * e1x - ax[0] * e1z, e2z = ax[0] * e1y - ax[1] * e1x;
+  const x1 = u1x * e1x + u1y * e1y + u1z * e1z, y1 = u1x * e2x + u1y * e2y + u1z * e2z;
+  const x2 = u2x * e1x + u2y * e1y + u2z * e1z, y2 = u2x * e2x + u2y * e2y + u2z * e2z;
+  const dz = (u2x - u1x) * ax[0] + (u2y - u1y) * ax[1] + (u2z - u1z) * ax[2];
+  const r1 = Math.hypot(x1, y1), r2 = Math.hypot(x2, y2);
+  if (r1 < 1e-5 || r2 < 1e-5) return Lstr;
+  const Re = Math.min(R, 0.96 * Math.min(r1, r2));
+  if (Re < 1e-4) return Lstr;
+  const th = Math.abs(Math.atan2(y1, x1) - Math.atan2(y2, x2));
+  const a1 = Math.acos(Math.max(-1, Math.min(1, Re / r1)));
+  const a2 = Math.acos(Math.max(-1, Math.min(1, Re / r2)));
+  const thW = th - a1 - a2;
+  if (thW <= 0) return Lstr;
+  const t1 = Math.sqrt(Math.max(0, r1 * r1 - Re * Re));
+  const t2 = Math.sqrt(Math.max(0, r2 * r2 - Re * Re));
+  return Math.hypot(t1 + t2 + Re * thW, dz);
+}
+
 function mtuWrapSpec(key, side) {
   if (side !== 'R' && side !== 'L') return null;
   const k = key.toLowerCase();
@@ -44,8 +72,10 @@ function mtuWrapSpec(key, side) {
   else if (k === 'long head of biceps femoris' || k === 'semitendinosus' || k === 'semimembranosus')
     w.push({ j: 'hip', r: 0.050, dir: 'post' });
 
-  // 膝關節（股骨後髁）
-  if (k.includes('biceps femoris') || k === 'semitendinosus' || k === 'semimembranosus' || k === 'gracilis' || k === 'sartorius' || k === 'popliteus' || k.includes('gastrocnemius') || k === 'plantaris')
+  // 膝關節（股骨後髁；股四頭肌改走股骨前滑車強制前側繞行；縫匠肌／股薄肌改用股骨內側後上髁 via point）
+  if (k === 'rectus femoris' || k === 'vastus lateralis' || k === 'vastus medialis' || k === 'vastus intermedius')
+    w.push({ j: 'knee', r: 0.040, dir: 'ant', hemisphere: true });
+  else if (k.includes('biceps femoris') || k === 'semitendinosus' || k === 'semimembranosus' || k === 'popliteus' || k.includes('gastrocnemius') || k === 'plantaris')
     w.push({ j: 'knee', r: 0.032, dir: 'post' });
 
   // 肩關節（肱骨頭）
@@ -84,7 +114,7 @@ function resolveWrapCyl(ws, side, po, sc) {
   }
   if (ws.j === 'knee') {
     const F = po[side + '_femur'].F, C = po[side + '_tibia'].O, R = ws.r * sc.cs;
-    return [C, R, F.z, V.mul(F.x, -1)];
+    return [C, R, F.z, ws.dir === 'ant' ? F.x : V.mul(F.x, -1)];
   }
   if (ws.j === 'sh') {
     const F = po[side + '_scap'].F, C = po[side + '_humerus'].O, R = ws.r * sc.cs;
@@ -123,13 +153,24 @@ function evalMtuPts(mtu, A, outPts, wraps, side, po, sc, wStates) {
     px = x; py = y; pz = z;
   }
   if (wraps && n >= 2 && po && sc) {
-    const p1 = pts[0], p2 = pts[n - 1];
-    const Lstr = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
     let extra = 0;
     for (let k = 0; k < wraps.length; k++) {
       if (wraps[k].j === 'rad') continue;
       const [C, R, ax, nSide] = resolveWrapCyl(wraps[k], side, po, sc);
-      extra += Math.max(0, wrapCylLen(p1, p2, C, R, ax, nSide) - Lstr);
+      let sBest = 0;
+      if (n > 2) {
+        let bestD2 = Infinity;
+        for (let s = 0; s < n - 1; s++) {
+          const a = pts[s], b = pts[s + 1];
+          const mx = 0.5 * (a[0] + b[0]) - C[0], my = 0.5 * (a[1] + b[1]) - C[1], mz = 0.5 * (a[2] + b[2]) - C[2];
+          const d2 = mx * mx + my * my + mz * mz;
+          if (d2 < bestD2) { bestD2 = d2; sBest = s; }
+        }
+      }
+      const p1 = pts[sBest], p2 = pts[sBest + 1];
+      const Lstr = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
+      const Lw = wraps[k].hemisphere ? wrapCylLenHem(p1, p2, C, R, ax, nSide) : wrapCylLen(p1, p2, C, R, ax, nSide);
+      extra += Math.max(0, Lw - Lstr);
     }
     L += extra;
   }
@@ -151,8 +192,9 @@ function buildBioPose(po, sc, meta) {
     const mS = meta[S], sS = sc[S];
     const femR = { O: po[S + '_femur'].O, F: po[S + '_femur'].F, S: [cs, sS.F, cs] };
     const kneeR = toWorld(femR, bindLoc(S + '_femur', mS.knee));
-    const patR = { O: kneeR, F: po[S + '_patella'].F, S: po[S + '_patella'].S };
     const tibR = { O: kneeR, F: po[S + '_tibia'].F, S: [cs, sS.T, cs] };
+    const kneeSagRad = Math.atan2(-V.dot(tibR.F.y, femR.F.x), V.dot(tibR.F.y, femR.F.y));
+    const patR = { O: kneeR, F: frameMul(femR.F, M3.Rz(kneeSagRad)), S: po[S + '_patella'].S };
     const ankleR = toWorld(tibR, bindLoc(S + '_tibia', mS.ankle));
     const footR = { O: ankleR, F: po[S + '_foot'].F, S: po[S + '_foot'].S };
     out[S + '_femur'] = femR; out[S + '_patella'] = patR; out[S + '_tibia'] = tibR; out[S + '_foot'] = footR;

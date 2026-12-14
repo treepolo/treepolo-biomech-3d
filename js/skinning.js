@@ -53,6 +53,48 @@ function remapToesDQS(mu, man) {
   }
 }
 
+/* 縫匠肌遠端 3D 網格解剖路徑微調：將膝線附近偏前頂點平滑後移至股骨內側後上髁後方，並把過低尾端收回到鵝足附著高度（維持 3D 體積與平滑法線） */
+function fixSartoriusMesh(mu, side) {
+  const b = BIND[side + '_tibia'];
+  if (!b || !mu || !mu.pos) return;
+  const kOb = b.Ob;
+  const med = side === 'L' ? 1 : -1; // +z 為右側：左側向內側 = +1，右側向內側 = -1
+  for (let v = 0; v < mu.nv; v++) {
+    const i3 = v * 3;
+    const rx = mu.pos[i3] - kOb[0];
+    const ry = mu.pos[i3 + 1] - kOb[1];
+    const rz = (mu.pos[i3 + 2] - kOb[2]) * med; // 正值為內側
+    if (ry > 0.16) continue;
+    let ny = ry;
+    if (ry < -0.015) {
+      const u = Math.max(0, Math.min(1, (-0.015 - ry) / 0.090));
+      ny = -0.015 - 0.058 * u;
+    }
+    const gKnee = Math.exp(-Math.pow((ry - 0.022) / 0.065, 2));
+    const gFade = smooth01(0.16, 0.09, ry) * smooth01(-0.090, -0.015, ry);
+    const dx = -0.021 * gKnee * gFade;
+    const dzMed = 0.005 * gKnee * gFade + 0.009 * smooth01(-0.015, -0.095, ry);
+    mu.pos[i3]     = kOb[0] + rx + dx;
+    mu.pos[i3 + 1] = kOb[1] + ny;
+    mu.pos[i3 + 2] = kOb[2] + (rz + dzMed) * med;
+  }
+  const nr = mu.nrm, f = mu.faces, p = mu.pos;
+  nr.fill(0);
+  for (let i = 0; i < f.length; i += 3) {
+    const a = f[i] * 3, b2 = f[i + 1] * 3, c = f[i + 2] * 3;
+    const e1x = p[b2] - p[a], e1y = p[b2 + 1] - p[a + 1], e1z = p[b2 + 2] - p[a + 2];
+    const e2x = p[c] - p[a],  e2y = p[c + 1] - p[a + 1],  e2z = p[c + 2] - p[a + 2];
+    const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    nr[a] += nx; nr[a + 1] += ny; nr[a + 2] += nz;
+    nr[b2] += nx; nr[b2 + 1] += ny; nr[b2 + 2] += nz;
+    nr[c] += nx; nr[c + 1] += ny; nr[c + 2] += nz;
+  }
+  for (let v = 0; v < mu.nv; v++) {
+    const v3 = v * 3, l = Math.hypot(nr[v3], nr[v3 + 1], nr[v3 + 2]) || 1;
+    nr[v3] /= l; nr[v3 + 1] /= l; nr[v3 + 2] /= l;
+  }
+}
+
 /* 保留介面供 bio.js 相容（已移除會產生揉皺破面的逐頂點硬推 wrapPush） */
 function poseWraps() { return null; }
 function initMeshWraps() {}

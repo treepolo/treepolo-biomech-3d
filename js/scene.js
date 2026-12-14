@@ -94,12 +94,14 @@ function initThree() {
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false }); }
   catch (e) { $('webgl-err-msg').textContent = String(e); $('webgl-err').classList.remove('hidden'); return false; }
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   mount.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.88));
-  const d1 = new THREE.DirectionalLight(0xffffff, 0.92); d1.position.set(2, 4, 3); scene.add(d1);
-  const d2 = new THREE.DirectionalLight(0xffffff, 0.38); d2.position.set(-3, 2, -2); scene.add(d2);
+  scene.add(new THREE.HemisphereLight(0xf4f6fa, 0x2a3545, 0.42));
+  const d1 = new THREE.DirectionalLight(0xfffaf0, 0.68); d1.position.set(2.2, 4.2, 3.0); scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0xdbeafe, 0.28); d2.position.set(-3.0, 2.2, -2.2); scene.add(d2);
   root = new THREE.Group(); scene.add(root);
   controls = new Orbit(camera, renderer.domElement);
   controls.onI = () => { if (st.cam !== 'free') { st.cam = 'free'; syncSeg('cam-group', 'cam', 'free'); } };
@@ -204,7 +206,7 @@ function buildSceneForPitch() {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
+    const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.82, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
     const m = new THREE.Mesh(g, mat);
     m.matrixAutoUpdate = false; m.renderOrder = 1; root.add(m);
     boneMeshes[s.n] = m;
@@ -235,7 +237,7 @@ function buildSceneForPitch() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(fi, 1));
-    const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
+    const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.82, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
     const m = new THREE.Mesh(g, mat);
     m.frustumCulled = false; m.renderOrder = 1; root.add(m);
     boneMeshes[sk.n] = m;
@@ -284,7 +286,7 @@ function buildSceneForPitch() {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
     g.setIndex(new THREE.BufferAttribute(mu.faces, 1));
-    const colHex = td.cat === 'ligament' ? 0xd9d2c5 : (td.cat === 'retinaculum' ? 0xded9ce : 0xeae5da);
+    const colHex = td.cat === 'ligament' ? 0xcfd3dc : (td.cat === 'retinaculum' ? 0xcfd3dc : 0xd2d6de);
     const mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.46, metalness: 0.05, side: THREE.FrontSide, transparent: true, opacity: st.musOp * 0.92, depthWrite: st.musOp > 0.95 });
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
@@ -416,7 +418,7 @@ function updateScene() {
     if (t.kind === 'm') {
       const o = (SEL.length && !isSel) ? Math.min(st.musOp, 0.16) : st.musOp;
       if (tb.mBelly.opacity !== o) { tb.mBelly.opacity = o; tb.mBelly.depthWrite = o > 0.97; }
-      tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.45) : new THREE.Color(0);
+      tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.12) : new THREE.Color(0);
       const g = tb.mesh.geometry;
       if (tb.mu.hasT) {
         const keyC = ((col.r * 255) | 0) << 16 | ((col.g * 255) | 0) << 8 | ((col.b * 255) | 0);
@@ -424,7 +426,7 @@ function updateScene() {
           tb._lastC = keyC;
           const ca = g.attributes.color.array, tf = tb.mu.tFac, nv = tb.mu.nv;
           const cr = col.r, cg = col.g, cb = col.b;
-          const tr = 0.902, tg = 0.882, tb2 = 0.839; // #e6e1d6 象牙白肌腱色
+          const tr = 0.769, tg = 0.796, tb2 = 0.839; // #c4cbd6 冷珍珠灰肌腱色（與溫暖象牙白骨骼區隔）
           for (let v = 0; v < nv; v++) {
             const f = tf[v] / 255.0, fm = 1.0 - f;
             ca[v * 3]     = cr * fm + tr * f;
@@ -451,7 +453,7 @@ function updateScene() {
       continue;
     }
     tb.mBelly.color.copy(col);
-    tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.45) : new THREE.Color(0);
+    tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.12) : new THREE.Color(0);
     const S = t.side, hum = po[S + '_humerus'], fo = po[S + '_ulna'], u = MAN.ucl[S];
     const off = { ant: [0.004, 0, 0.002], post: [-0.004, 0, 0.002], pb: [-0.009, -0.002, 0.003] }[t.tab];
     const wp = [toWorld(hum, [u.o[0] + off[0], u.o[1] + off[1], u.o[2] + off[2]]), toWorld(fo, [u.i[0] + off[0] * 0.6, u.i[1], u.i[2] + off[2]])];
