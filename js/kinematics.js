@@ -515,7 +515,7 @@ function pose(lm, ctx, ja, fi) {
     out[S + '_tibia'] = { O: q.knee, F: tib, S: [cs, sTf, cs] };
 
     // 髕骨：綁定原點 Ob = knee（股骨髁旋轉中心），隨膝屈曲沿股骨滑車弧面滑動 0.58 * kneeFlex（絕不浮空、絕不穿骨）
-    const flexSign = V.dot(V.cross(fem.y, tib.y), fem.z) >= 0 ? -1 : 1;
+    const flexSign = V.dot(V.cross(fem.y, tib.y), fem.z) >= 0 ? 1 : -1;
     const kneeFlexRad = Math.acos(Math.max(-1, Math.min(1, V.dot(fem.y, tib.y))));
     const patF = frameMul(fem, M3.Rz(flexSign * 0.58 * kneeFlexRad));
     out[S + '_patella'] = { O: q.knee, F: patF, S: [cs, cs, cs] };

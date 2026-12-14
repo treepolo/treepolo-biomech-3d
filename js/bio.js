@@ -1,54 +1,33 @@
 /* ===== 計算層（與視覺 DQS 蒙皮解耦）：解剖 MTU 路徑長度、應變、速度、加速度 ===== */
 
-/* ===== 解剖關節圓柱面螺旋測地繞行（OpenSim 標準算法，2D 截面連續相位解捲，全角度 C1 連續零跳變） ===== */
-function wrapCylLen(p1, p2, C, R, ax, nSide, stRef) {
+/* ===== 解剖關節圓柱面螺旋測地繞行（C1 連續最短障礙測地弧長，無象限跳變或 2π 纏繞暴走） ===== */
+function wrapCylLen(p1, p2, C, R, ax, nSide) {
   const u1x = p1[0] - C[0], u1y = p1[1] - C[1], u1z = p1[2] - C[2];
   const u2x = p2[0] - C[0], u2y = p2[1] - C[1], u2z = p2[2] - C[2];
   const ex = p2[0] - p1[0], ey = p2[1] - p1[1], ez = p2[2] - p1[2];
   const Lstr = Math.hypot(ex, ey, ez);
   if (Lstr < 1e-6) return Lstr;
-
-  // 投影到垂直於圓柱軸 ax 的 2D 截面（e1 = nSide 方向，e2 = ax × e1）
   const nsDot = nSide[0] * ax[0] + nSide[1] * ax[1] + nSide[2] * ax[2];
   let e1x = nSide[0] - nsDot * ax[0], e1y = nSide[1] - nsDot * ax[1], e1z = nSide[2] - nsDot * ax[2];
   const e1l = Math.hypot(e1x, e1y, e1z) || 1;
   e1x /= e1l; e1y /= e1l; e1z /= e1l;
   const e2x = ax[1] * e1z - ax[2] * e1y, e2y = ax[2] * e1x - ax[0] * e1z, e2z = ax[0] * e1y - ax[1] * e1x;
-
   const x1 = u1x * e1x + u1y * e1y + u1z * e1z, y1 = u1x * e2x + u1y * e2y + u1z * e2z;
   const x2 = u2x * e1x + u2y * e1y + u2z * e1z, y2 = u2x * e2x + u2y * e2y + u2z * e2z;
   const dz = (u2x - u1x) * ax[0] + (u2y - u1y) * ax[1] + (u2z - u1z) * ax[2];
-
   const r1 = Math.hypot(x1, y1), r2 = Math.hypot(x2, y2);
-  const dx = x2 - x1, dy = y2 - y1, L2 = Math.hypot(dx, dy);
-  if (L2 < 1e-6 || r1 < 1e-5 || r2 < 1e-5) return Lstr;
+  if (r1 < 1e-5 || r2 < 1e-5) return Lstr;
   const Re = Math.min(R, 0.96 * Math.min(r1, r2));
   if (Re < 1e-4) return Lstr;
-
-  // 2D 截面內沿 +e1 (φ=0) 連續量測夾角並跨幀相位解捲，杜絕任何 ±π 分支跳變
-  let dphi = Math.atan2(y1, x1) - Math.atan2(y2, x2);
-  if (stRef) {
-    if (stRef.p !== null) {
-      while (dphi - stRef.p > Math.PI) dphi -= 2 * Math.PI;
-      while (dphi - stRef.p < -Math.PI) dphi += 2 * Math.PI;
-    }
-    stRef.p = dphi;
-  }
-  const th = Math.abs(dphi);
-
-  // 2D 截面中：直線段最近點到圓心距離 h 與是否位於解剖正側 (wx >= 0)
-  const t = Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / (L2 * L2)));
-  const wx = x1 + t * dx, wy = y1 + t * dy;
-  const h = Math.hypot(wx, wy);
-  if (h >= Re && wx >= 0 && th < Math.PI) return Lstr;
-
+  const cosTh = Math.max(-1, Math.min(1, (x1 * x2 + y1 * y2) / (r1 * r2)));
+  const th = Math.acos(cosTh);
   const a1 = Math.acos(Math.max(-1, Math.min(1, Re / r1)));
   const a2 = Math.acos(Math.max(-1, Math.min(1, Re / r2)));
-  const thW = Math.max(0, th - a1 - a2);
+  const thW = th - a1 - a2;
+  if (thW <= 0) return Lstr;
   const t1 = Math.sqrt(Math.max(0, r1 * r1 - Re * Re));
   const t2 = Math.sqrt(Math.max(0, r2 * r2 - Re * Re));
-  const L2w = t1 + t2 + Re * thW;
-  return Math.hypot(L2w, dz);
+  return Math.hypot(t1 + t2 + Re * thW, dz);
 }
 
 function mtuWrapSpec(key, side) {
@@ -90,6 +69,8 @@ function mtuWrapSpec(key, side) {
     w.push({ j: 'ank', r: 0.024, dir: 'post' });
   else if (k === 'tibialis anterior' || k === 'extensor digitorum longus' || k === 'extensor hallucis longus')
     w.push({ j: 'ank', r: 0.022, dir: 'ant' });
+  else if (k === 'supinator')
+    w.push({ j: 'rad', r: 0.0085, dir: 'postlat' });
 
   return w.length ? w : null;
 }
@@ -146,12 +127,49 @@ function evalMtuPts(mtu, A, outPts, wraps, side, po, sc, wStates) {
     const Lstr = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
     let extra = 0;
     for (let k = 0; k < wraps.length; k++) {
+      if (wraps[k].j === 'rad') continue;
       const [C, R, ax, nSide] = resolveWrapCyl(wraps[k], side, po, sc);
-      extra += Math.max(0, wrapCylLen(p1, p2, C, R, ax, nSide, wStates ? wStates[k] : null) - Lstr);
+      extra += Math.max(0, wrapCylLen(p1, p2, C, R, ax, nSide) - Lstr);
     }
     L += extra;
   }
   return L;
+}
+
+function buildBioPose(po, sc, meta) {
+  const out = Object.assign({}, po);
+  const sTW = sc.thW, sTY = sc.thY, cs = sc.cs;
+  const thR = { O: po.thorax.O, F: po.thorax.F, S: [sTW, sTY, sTW] };
+  out.thorax = thR;
+  out.head = { O: toWorld(thR, meta.c7loc), F: po.head.F, S: po.head.S };
+  for (const s of MAN.segs) {
+    if (/^(lumbar|thoracic)/.test(s.n) && po[s.n]) {
+      out[s.n] = { O: po[s.n].O, F: po[s.n].F, S: [sTW, sTY, sTW] };
+    }
+  }
+  for (const S of ['R', 'L']) {
+    const mS = meta[S], sS = sc[S];
+    const femR = { O: po[S + '_femur'].O, F: po[S + '_femur'].F, S: [cs, sS.F, cs] };
+    const kneeR = toWorld(femR, bindLoc(S + '_femur', mS.knee));
+    const patR = { O: kneeR, F: po[S + '_patella'].F, S: po[S + '_patella'].S };
+    const tibR = { O: kneeR, F: po[S + '_tibia'].F, S: [cs, sS.T, cs] };
+    const ankleR = toWorld(tibR, bindLoc(S + '_tibia', mS.ankle));
+    const footR = { O: ankleR, F: po[S + '_foot'].F, S: po[S + '_foot'].S };
+    out[S + '_femur'] = femR; out[S + '_patella'] = patR; out[S + '_tibia'] = tibR; out[S + '_foot'] = footR;
+
+    const scL = bindLoc('thorax', mS.SC);
+    const dSC = V.sub(toWorld(thR, scL), toWorld(po.thorax, scL));
+    const clavR = { O: toWorld(thR, scL), F: po[S + '_clav'].F, S: po[S + '_clav'].S };
+    const scapR = { O: V.add(po[S + '_scap'].O, dSC), F: po[S + '_scap'].F, S: po[S + '_scap'].S };
+    const humR = { O: scapR.O, F: po[S + '_humerus'].F, S: [cs, sS.H, cs] };
+    const elR = toWorld(humR, bindLoc(S + '_humerus', mS.el));
+    const ulnR = { O: elR, F: po[S + '_ulna'].F, S: [cs, sS.A, cs] };
+    const radR = { O: toWorld(ulnR, bindLoc(S + '_ulna', mS.Hr)), F: po[S + '_radius'].F, S: [cs, sS.A, cs] };
+    const handR = { O: toWorld(radR, bindLoc(S + '_radius', mS.wr)), F: po[S + '_hand'].F, S: po[S + '_hand'].S };
+    out[S + '_clav'] = clavR; out[S + '_scap'] = scapR; out[S + '_humerus'] = humR;
+    out[S + '_ulna'] = ulnR; out[S + '_radius'] = radR; out[S + '_hand'] = handR;
+  }
+  return out;
 }
 
 async function computeBio(pr) {
@@ -165,6 +183,14 @@ async function computeBio(pr) {
     initMeshWraps(TIS, P.pn, P.matsN, MAN.meta);
     initMeshWraps(TENDS, P.pn, P.matsN, MAN.meta);
   }
+  let posesB = null, pnB = null, matsB = null, matsNB = null;
+  const ensureRigidBio = () => {
+    if (posesB) return;
+    posesB = P.poses.map(p => buildBioPose(p, sc, MAN.meta));
+    pnB = buildBioPose(P.pn, sc, MAN.meta);
+    matsB = posesB.map(p => segMats(p, MAN));
+    matsNB = segMats(pnB, MAN);
+  };
   const safeS = (side, peak) => Math.max(side, peak * 0.01, 1e-6);
   for (const t of TIS) {
     let entry = P._raw[t.id];
@@ -173,12 +199,18 @@ async function computeBio(pr) {
       const raw = new Float64Array(N);
       let L0;
       if (t.kind === 'm') {
+        ensureRigidBio();
         const mtu = t.m.mtu;
         const ws = mtuWrapSpec(t.key, t.side);
         t.mtuWraps = ws;
-        const wStates = ws ? ws.map(() => ({ p: null })) : null;
-        L0 = evalMtuPts(mtu, P.matsN.A, null, ws, t.side, P.pn, sc, wStates) * 100;
-        for (let i = 0; i < N; i++) raw[i] = evalMtuPts(mtu, P.mats[i].A, null, ws, t.side, P.poses[i], sc, wStates) * 100;
+        if (t.key.toLowerCase() === 'supinator') {
+          L0 = evalMtuPts(mtu, matsNB.A, null, null, t.side, pnB, sc) * 100;
+          const rNeck = 0.85 * sc.cs;
+          for (let i = 0; i < N; i++) raw[i] = L0 + rNeck * ((90 + (posesB[i][t.side + '_pron'] || 0)) * D2R);
+        } else {
+          L0 = evalMtuPts(mtu, matsNB.A, null, ws, t.side, pnB, sc) * 100;
+          for (let i = 0; i < N; i++) raw[i] = evalMtuPts(mtu, matsB[i].A, null, ws, t.side, posesB[i], sc) * 100;
+        }
       } else {
         for (let i = 0; i < N; i++) raw[i] = uclLen(MAN.uclTab, P.poses[i][t.side + '_elbowFlex'])[t.tab] / 10;
         L0 = uclLen(MAN.uclTab, 0)[t.tab] / 10;

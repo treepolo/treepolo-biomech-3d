@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.10.0',
+    time: '2026-12-14 23:50:00',
+    cat: 'fix',
+    zhTitle: '全身力學與關節方向全面除錯：髕骨反轉、C¹繞行跳變、剛體定長骨與介面重載同步',
+    enTitle: 'Full-Body Biomechanics Audit Fix: Patella Sign, C¹ Wrapping, Rigid-Bone MTU, Supinator & UI Sync',
+    zhDesc: '完成全身 39 節骨骼與 421 條軟組織交叉驗證並修復 7 項問題：1. 修正髕骨旋轉正負號寫反（flexSign），解決雙側全部 8 條股四頭肌屈膝反縮短、伸膝反拉長與 3D 髕骨上飄問題；2. 關節圓柱繞行改採 C¹ 連續最短障礙測地線，消除 17 條大肌的單幀階躍跳變（最高 2.75 cm/幀）與 4 條髖深層外旋肌 2π 纏繞暴走（最高 +23.3 cm）；3. 生物力學長度改以剛體定長骨骼（buildBioPose）計算，消除動捕逐幀 10%～45% 假骨長伸縮雜訊；4. 旋後肌改採橈骨頸螺旋繞行力臂（corr = +1.00）；5. 依 Z-Anatomy 原生網格修正頭夾肌、鎖骨下肌、前鋸肌、閉孔內肌、迴旋肌、腰棘間肌等 10 條起止點（資產版本升至 z-anat-20261214-v2）；6. 啟動 bind() 強制同步所有下拉/勾選控制項避免重載脫鉤；7. 預設部位改為「全部部位」並修正髖內收／軀幹／手指伸分類正則，選「膝伸」即可見全部 4 條股四頭肌。',
+    enDesc: 'Completed a full-body audit of all 39 bone segments and 421 tissues and fixed 7 root causes: (1) Flipped the inverted patella flexSign so all 8 quadriceps shorten normally during knee extension and the patella tracks the trochlea cleanly; (2) Replaced wrapCylLen with a C¹-continuous shortest obstacle-cylinder geodesic, eliminating single-frame cliff jumps (up to 2.75 cm/frame) and 2π unwrapping runaways (+23.3 cm on deep hip rotators); (3) Computed MTU lengths on rigid constant-length bones (buildBioPose) to remove 10–45% frame-by-frame bone scaling artifacts; (4) Added radial-neck helical wrapping for the supinator; (5) Updated 10 broken attachment endpoints in assets/manifest.json from Z-Anatomy mesh geometry (bumping assetVer to z-anat-20261214-v2); (6) Synced all form controls in bind() to prevent reload desync; (7) Changed default region to "All" and tightened FUNC_RULES regexes so knee extension shows all 4 quadriceps without hand/foot cross-contamination.'
+  },
+  {
     ver: 'v2.9.10',
     time: '2026-12-14 18:18:00',
     cat: 'fix',

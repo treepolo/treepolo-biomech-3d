@@ -13,12 +13,12 @@ const segzh = n => {
 let MAN, PD, BIN, MBIN, TBIN;
 let MUS = {}, TIS = [], TENDS = [];
 
-const ASSET_VER = 'z-anat-20251130-v1';
+const ASSET_VER = 'z-anat-20261214-v2';
 const ASSET_CACHE = 'treepolo-biomech-assets-' + ASSET_VER;
 const ASSET_IDB = 'treepolo-biomech-assets-db';
 const ASSET_STORE = 'files';
 const ASSET_RAW_BYTES = {
-  'assets/manifest.json': 200031,
+  'assets/manifest.json': 200333,
   'assets/pitches_index.json': 5002,
   'assets/bones.bin': 423780,
   'assets/muscles.bin': 3401008,
@@ -324,7 +324,7 @@ async function loadAsset(relPath, opts) {
 const st = {
   grfComp: 'z', grfOn: true, abs: false, func: 'all', q: '', pair: 'one',
   skin: 'c', P: null, f: 0, playing: false, spd: 0.25, side: 'both', cam: 'side',
-  color: 'vel', vis: 'all', group: 'hip', sel: null, smooth: 3, sort: 'default',
+  color: 'vel', vis: 'all', group: 'all', sel: null, smooth: 3, sort: 'default',
   tab: 'charts', boneOp: 1, musOp: 1, lit: true, showBone: true, showTend: true, dragging: false
 };
 try { const s = localStorage.getItem('skin2'); if (s) st.skin = s; } catch (_) {}
@@ -584,7 +584,7 @@ async function loadPitch(d, opt) {
 }
 
 /* ===== 組織篩選、著色、圖表與表格 ===== */
-const FUNC_RULES = [[/gluteus maximus|semimembranosus|semitendinosus|long head of biceps femoris|adductor magnus/, '髖伸'], [/iliacus|psoas major|rectus femoris|sartorius|pectineus|tensor fasciae/, '髖屈'], [/gluteus medius|gluteus minimus|tensor fasciae|sartorius|piriformis/, '髖外展'], [/adductor|gracilis|pectineus/, '髖內收'], [/piriformis|obturator|gemellus|quadratus femoris|gluteus maximus/, '髖外旋'], [/vastus|rectus femoris/, '膝伸'], [/semimembranosus|semitendinosus|biceps femoris|gastrocnemius|popliteus|gracilis|sartorius|plantaris/, '膝屈'], [/gastrocnemius|soleus|plantaris|tibialis posterior|flexor (digitorum|hallucis) longus|fibularis (longus|brevis)/, '踝蹠屈'], [/tibialis anterior|extensor (digitorum|hallucis) longus|fibularis tertius/, '踝背屈'], [/ of foot|digitorum brevis|abductor hallucis|flexor accessorius|hallucis brevis|adductor hallucis/, '足內在肌'], [/oblique|rectus abdominis|transversus abdominis|pyramidalis|quadratus lumborum/, '軀幹屈曲/旋轉'], [/iliocostalis|longissimus|spinalis|multifidus|semispinalis|rotator|interspinales|intertransvers|serratus posterior|levatores costarum|quadratus lumborum/, '脊柱伸展/穩定'], [/diaphragm|intercostal|transversus thoracis|serratus posterior|levatores costarum/, '呼吸'], [/coccygeus|iliococcygeus|pubococcygeus|puborectalis|anal sphincter/, '骨盆底'], [/trapezius|rhomboid|levator scapulae|serratus anterior|pectoralis minor|subclavius/, '肩胛穩定'], [/deltoid|supraspinatus|coracobrachialis|clavicular part of pectoralis/, '肩上舉/外展'], [/latissimus|teres major|pectoralis major|spinal part of deltoid|coracobrachialis|long head of triceps/, '肩伸/內收'], [/subscapularis|pectoralis major|latissimus|teres major/, '肩內旋'], [/infraspinatus|teres minor|spinal part of deltoid/, '肩外旋'], [/supraspinatus|infraspinatus|teres minor|subscapularis/, '旋轉袖'], [/biceps brachii|(^|\s)brachialis|brachioradialis|pronator teres/, '肘屈'], [/triceps|anconeus/, '肘伸'], [/pronator/, '前臂旋前'], [/supinator|biceps brachii/, '前臂旋後'], [/flexor carpi|palmaris|abductor pollicis longus/, '腕屈'], [/extensor carpi|abductor pollicis longus/, '腕伸'], [/flexor digitorum (superficialis|profundus)|flexor pollicis longus|superficialis/, '手指屈'], [/extensor digitorum|extensor indicis|extensor digiti minimi|extensor pollicis/, '手指伸'], [/ of hand|pollicis brevis|opponens pollicis|adductor pollicis/, '手內在肌'], [/sternocleidomastoid|scalenus|splenius|semispinalis (capitis|cervicis)|longus colli|longus capitis|rectus capitis|obliquus capitis|spinalis cervicis|longissimus capitis|iliocostalis cervicis|cervical|interspinales cervicis/, '頸部運動'], [/hyoid|digastric|mylohyoid|geniohyoid/, '舌骨/吞嚥'], [/masseter|temporalis|pterygoid/, '咀嚼'], [/frontalis|occipitalis|temporoparietalis|orbicularis|zygomaticus|risorius|buccinator|mentalis|corrugator|procerus|nasalis|depressor|levator labii|levator anguli|platysma|depressor septi/, '表情']];
+const FUNC_RULES = [[/gluteus maximus|semimembranosus|semitendinosus|long head of biceps femoris|adductor magnus/, '髖伸'], [/iliacus|psoas major|rectus femoris|sartorius|pectineus|tensor fasciae/, '髖屈'], [/gluteus medius|gluteus minimus|tensor fasciae|sartorius|piriformis/, '髖外展'], [/adductor (longus|brevis|magnus|minimus)|gracilis|pectineus/, '髖內收'], [/piriformis|obturator|gemellus|quadratus femoris|gluteus maximus/, '髖外旋'], [/vastus|rectus femoris/, '膝伸'], [/semimembranosus|semitendinosus|biceps femoris|gastrocnemius|popliteus|gracilis|sartorius|plantaris/, '膝屈'], [/gastrocnemius|soleus|plantaris|tibialis posterior|flexor (digitorum|hallucis) longus|fibularis (longus|brevis)/, '踝蹠屈'], [/tibialis anterior|extensor (digitorum|hallucis) longus|fibularis tertius/, '踝背屈'], [/ of foot|digitorum brevis|abductor hallucis|flexor accessorius|hallucis brevis|adductor hallucis/, '足內在肌'], [/(external|internal) oblique|rectus abdominis|transversus abdominis|pyramidalis|quadratus lumborum/, '軀幹屈曲/旋轉'], [/iliocostalis|longissimus|spinalis|multifidus|semispinalis|rotator|interspinales|intertransvers|serratus posterior|levatores costarum|quadratus lumborum/, '脊柱伸展/穩定'], [/diaphragm|intercostal|transversus thoracis|serratus posterior|levatores costarum/, '呼吸'], [/coccygeus|iliococcygeus|pubococcygeus|puborectalis|anal sphincter/, '骨盆底'], [/trapezius|rhomboid|levator scapulae|serratus anterior|pectoralis minor|subclavius/, '肩胛穩定'], [/deltoid|supraspinatus|coracobrachialis|clavicular part of pectoralis/, '肩上舉/外展'], [/latissimus|teres major|pectoralis major|spinal part of deltoid|coracobrachialis|long head of triceps/, '肩伸/內收'], [/subscapularis|pectoralis major|latissimus|teres major/, '肩內旋'], [/infraspinatus|teres minor|spinal part of deltoid/, '肩外旋'], [/supraspinatus|infraspinatus|teres minor|subscapularis/, '旋轉袖'], [/biceps brachii|(^|\s)brachialis|brachioradialis|pronator teres/, '肘屈'], [/triceps|anconeus/, '肘伸'], [/pronator/, '前臂旋前'], [/supinator|biceps brachii/, '前臂旋後'], [/flexor carpi|palmaris|abductor pollicis longus/, '腕屈'], [/extensor carpi|abductor pollicis longus/, '腕伸'], [/flexor digitorum (superficialis|profundus)|flexor pollicis longus|superficialis/, '手指屈'], [/extensor digitorum(?! (longus|brevis))|extensor indicis|extensor digiti minimi|extensor pollicis/, '手指伸'], [/ of hand|pollicis brevis|opponens pollicis|adductor pollicis/, '手內在肌'], [/sternocleidomastoid|scalenus|splenius|semispinalis (capitis|cervicis)|longus colli|longus capitis|rectus capitis|obliquus capitis|spinalis cervicis|longissimus capitis|iliocostalis cervicis|cervical|interspinales cervicis/, '頸部運動'], [/hyoid|digastric|mylohyoid|geniohyoid/, '舌骨/吞嚥'], [/masseter|temporalis|pterygoid/, '咀嚼'], [/frontalis|occipitalis|temporoparietalis|orbicularis|zygomaticus|risorius|buccinator|mentalis|corrugator|procerus|nasalis|depressor|levator labii|levator anguli|platysma|depressor septi/, '表情']];
 
 function funcOf(t) {
   if (t.kind === 'u') return ['肘外翻穩定'];
@@ -804,8 +804,8 @@ function renderInfo() {
     $('m-orig').textContent = segzh(MAN.segs[pA[0]].n) + '｜' + loc(pA.slice(1));
     $('m-ins').textContent = segzh(MAN.segs[pB[0]].n) + '｜' + loc(pB.slice(1));
     const via = mtu.slice(1, -1).map(p => segzh(MAN.segs[p[0]].n));
-    const JZH = { hip: '髖', knee: '膝', sh: '肩', el: '肘', ank: '踝' };
-    const DZH = { post: '後側', ant: '前側', sup: '上側', latpost: '後外側', infpost: '後下側' };
+    const JZH = { hip: '髖', knee: '膝', sh: '肩', el: '肘', ank: '踝', rad: '橈骨頸' };
+    const DZH = { post: '後側', ant: '前側', sup: '上側', latpost: '後外側', infpost: '後下側', postlat: '後外側' };
     const wTxt = t.mtuWraps ? t.mtuWraps.map(w => `${JZH[w.j] || w.j}${DZH[w.dir] || ''}圓柱繞行`).join(' ＋ ') : '';
     $('m-via').textContent = [via.join(' → '), wTxt].filter(Boolean).join('；') || '（起止點直連；視覺採 DQS 雙四元數平滑蒙皮）';
     const hasT = !!m.hasT;
@@ -959,19 +959,19 @@ function bind() {
   $('bone-op').oninput = e => { st.boneOp = +e.target.value; $('lbl-bone-op').textContent = Math.round(st.boneOp * 100) + '%'; for (const k in boneMeshes) { boneMeshes[k].material.opacity = st.boneOp; boneMeshes[k].material.depthWrite = st.boneOp > 0.95; } };
   $('mus-sc').oninput = e => { st.musOp = +e.target.value; $('lbl-mus-sc').textContent = Math.round(st.musOp * 100) + '%'; updateFrame(); };
   if ($('chk-lit')) $('chk-lit').onchange = e => { st.lit = e.target.checked; updateFrame(); };
-  $('chk-skin').onchange = e => { st.showBone = e.target.checked; updateFrame(); };
-  $('sel-color').onchange = e => { st.color = e.target.value; updLegend(); updateFrame(); };
-  $('chk-abs').onchange = e => { st.abs = e.target.checked; updLegend(); updateFrame(); };
+  $('chk-skin').checked = st.showBone; $('chk-skin').onchange = e => { st.showBone = e.target.checked; updateFrame(); };
+  $('sel-color').value = st.color; $('sel-color').onchange = e => { st.color = e.target.value; updLegend(); updateFrame(); };
+  $('chk-abs').checked = st.abs; $('chk-abs').onchange = e => { st.abs = e.target.checked; updLegend(); updateFrame(); };
   updLegend();
   $('tp-region').onchange = e => { st.group = e.target.value; st.func = 'all'; syncSel(); };
   $('tp-func').onchange = e => { st.func = e.target.value; syncSel(); };
-  $('tp-q').oninput = e => { st.pq = e.target.value; fillPicker(); };
+  $('tp-q').value = ''; $('tp-q').oninput = e => { st.pq = e.target.value; fillPicker(); };
   $('tbl-func').onchange = e => { st.func = e.target.value; syncSel(); };
-  $('tbl-q').oninput = e => { st.q = e.target.value.trim().toLowerCase(); updateTable(); };
-  $('grf-comp').onchange = e => { st.grfComp = e.target.value; drawGrf(); };
-  $('chk-grf').onchange = e => { st.grfOn = e.target.checked; updateFrame(); };
+  $('tbl-q').value = ''; $('tbl-q').oninput = e => { st.q = e.target.value.trim().toLowerCase(); updateTable(); };
+  $('grf-comp').value = st.grfComp; $('grf-comp').onchange = e => { st.grfComp = e.target.value; drawGrf(); };
+  $('chk-grf').checked = st.grfOn; $('chk-grf').onchange = e => { st.grfOn = e.target.checked; updateFrame(); };
   $('sel-vis').onchange = e => { st.vis = e.target.value; updateFrame(); };
-  $('sel-smooth').onchange = e => { st.smooth = +e.target.value; computeBio().then(() => { updLegend(); updateFrame(); }); };
+  $('sel-smooth').value = String(st.smooth); $('sel-smooth').onchange = e => { st.smooth = +e.target.value; computeBio().then(() => { updLegend(); updateFrame(); }); };
   $('muscle-select').onchange = e => selectT(e.target.value);
   $('sort-group').querySelectorAll('button').forEach(b => b.onclick = () => { st.sort = b.dataset.sort; syncSeg('sort-group', 'sort', st.sort); updateTable(); });
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; syncSeg('tabs', 'tab', st.tab); ['charts', 'table', 'verify'].forEach(k => $('tab-' + k).classList.toggle('hidden', k !== st.tab)); updateFrame(); });
