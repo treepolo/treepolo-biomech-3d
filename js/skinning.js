@@ -64,16 +64,18 @@ function fixSartoriusMesh(mu, side) {
     const rx = mu.pos[i3] - kOb[0];
     const ry = mu.pos[i3 + 1] - kOb[1];
     const rz = (mu.pos[i3 + 2] - kOb[2]) * med; // 正值為內側
-    if (ry > 0.16) continue;
+    if (ry > 0.30) continue;
     let ny = ry;
     if (ry < -0.015) {
       const u = Math.max(0, Math.min(1, (-0.015 - ry) / 0.090));
-      ny = -0.015 - 0.058 * u;
+      ny = -0.015 - 0.055 * u;
     }
-    const gKnee = Math.exp(-Math.pow((ry - 0.022) / 0.065, 2));
-    const gFade = smooth01(0.16, 0.09, ry) * smooth01(-0.090, -0.015, ry);
-    const dx = -0.021 * gKnee * gFade;
-    const dzMed = 0.005 * gKnee * gFade + 0.009 * smooth01(-0.015, -0.095, ry);
+    const gTop = smooth01(0.29, 0.14, ry);
+    const sig = ry >= 0.005 ? 0.115 : 0.052;
+    const gArch = Math.exp(-Math.pow((ry - 0.005) / sig, 2));
+    const gTail = smooth01(-0.005, -0.075, ry);
+    const dx = -0.035 * gArch * gTop - 0.012 * gTail;
+    const dzMed = 0.006 * gArch * gTop + 0.015 * smooth01(-0.015, -0.090, ry);
     mu.pos[i3]     = kOb[0] + rx + dx;
     mu.pos[i3 + 1] = kOb[1] + ny;
     mu.pos[i3 + 2] = kOb[2] + (rz + dzMed) * med;

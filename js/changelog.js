@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.10.4',
+    time: '2026-12-16 01:40:00',
+    cat: 'fix',
+    zhTitle: '縫匠肌中下大腿至股骨內側後髁／鵝足 3D 解剖走向修正',
+    enTitle: 'Refine Bilateral Sartorius 3D Medial-Posterior Knee Sweep & Pes Anserinus Setback',
+    zhDesc: '強化 fixSartoriusMesh 的雙側 3D 網格路徑修正：保留大腿上段（膝上 28 cm 以上至 ASIS）原本正面斜向走向，從中下大腿起即平滑向內後側過渡，於股骨內側髁後移 −3.5 cm 確實繞至內髁後方（讓內髁清楚位於肌束前方），同時將脛骨端鵝足止點往後收回至脛骨粗隆後方之脛骨內側面。',
+    enDesc: 'Refined fixSartoriusMesh for bilateral sartorius 3D geometry: kept the upper-thigh origin-to-anterior course from the ASIS intact, introduced a smooth medial-posterior sweep starting from the mid-lower thigh down to −3.5 cm behind the medial femoral epicondyle, and pulled the distal pes anserinus attachment back behind the tibial tuberosity onto the anteromedial proximal tibial cortex.'
+  },
+  {
     ver: 'v2.10.3',
     time: '2026-12-16 01:10:00',
     cat: 'fix',
