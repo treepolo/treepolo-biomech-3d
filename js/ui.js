@@ -985,8 +985,9 @@ function bind() {
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs3d')) { document.body.classList.remove('fs3d'); $('txt-fs').textContent = '全螢幕 3D'; setTimeout(() => { resize(); updateFrame(); }, 60); } });
   $('pitch-select').onchange = e => pickPitch(e.target.value);
   ['file-both', 'file-lm', 'file-ja'].forEach(id => $(id).addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; }));
-  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); document.body.classList.add('drag-over'); }));
-  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); document.body.classList.remove('drag-over'); if (ev === 'drop' && e.dataTransfer) handleFiles(e.dataTransfer.files); }));
+  const hasFiles = e => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { if (!hasFiles(e)) return; e.preventDefault(); document.body.classList.add('drag-over'); }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { if (ev === 'drop' && !hasFiles(e)) return; e.preventDefault(); document.body.classList.remove('drag-over'); if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); }));
   scrub($('scrubber-track'), el => el.getBoundingClientRect());
   ['cv-len', 'cv-vel', 'cv-acc', 'cv-grf'].forEach(id => scrub($(id), el => { const r = el.getBoundingClientRect(); return { left: r.left + 6, width: r.width - 12 }; }));
   window.addEventListener('resize', () => { resize(); updateFrame(); });
@@ -999,7 +1000,8 @@ function scrub(el, rect) {
     const r = rect(el), u = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     st.playing = false; $('txt-play').textContent = '播放'; setFrame(u * (st.P.N - 1));
   };
-  el.addEventListener('pointerdown', e => { on = true; try { el.setPointerCapture(e.pointerId); } catch (_) {} mv(e); });
+  el.addEventListener('dragstart', e => e.preventDefault());
+  el.addEventListener('pointerdown', e => { e.preventDefault(); on = true; try { el.setPointerCapture(e.pointerId); } catch (_) {} mv(e); });
   el.addEventListener('pointermove', e => { if (on) mv(e); });
   ['pointerup', 'pointercancel'].forEach(ev => el.addEventListener(ev, () => on = false));
 }

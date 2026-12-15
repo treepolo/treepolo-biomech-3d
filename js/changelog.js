@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.10.3',
+    time: '2026-12-16 01:10:00',
+    cat: 'fix',
+    zhTitle: '完整還原 v2.10.0 原版 3D 光影渲染＋修復進度條拖曳誤選文字與黃框問題',
+    enTitle: 'Restore Exact v2.10.0 3D Lighting/Materials & Fix Scrubber Drag Text Selection / Spurious Dropzone Outline',
+    zhDesc: '1. 將 js/scene.js 一字不差完整還原回 v2.10.0（325ad25）原本的光源比例、材質與色彩設定（同時保留 v2.10.1 的股四頭肌／縫匠肌力學與網格修正）；2. 修復拖曳進度條時會誤觸文字選取、進而被瀏覽器當成 HTML5 拖曳導致左上角 CSV 匯入列亮起黃色虛線框並中斷拖曳的問題（controls／進度條補上 user-select: none、pointerdown preventDefault()，且 document dragenter/dragover 僅在拖曳檔案時才亮框）。',
+    enDesc: '1. Reverted js/scene.js verbatim to v2.10.0 (325ad25) lighting, material, and tendon color settings while preserving the v2.10.1 quadriceps/sartorius biomechanics and mesh refinements; 2. Fixed timeline scrubber dragging accidentally selecting nearby text and triggering HTML5 text-drag/dropzone outlines (added user-select: none, pointerdown preventDefault(), dragstart prevention, and gated .drag-over strictly to actual file drags).'
+  },
+  {
     ver: 'v2.10.2',
     time: '2026-12-16 00:55:00',
     cat: 'fix',
