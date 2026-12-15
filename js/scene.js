@@ -94,14 +94,12 @@ function initThree() {
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false }); }
   catch (e) { $('webgl-err-msg').textContent = String(e); $('webgl-err').classList.remove('hidden'); return false; }
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
   mount.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60);
-  scene.add(new THREE.HemisphereLight(0xf4f6fa, 0x2a3545, 0.42));
-  const d1 = new THREE.DirectionalLight(0xfffaf0, 0.68); d1.position.set(2.2, 4.2, 3.0); scene.add(d1);
-  const d2 = new THREE.DirectionalLight(0xdbeafe, 0.28); d2.position.set(-3.0, 2.2, -2.2); scene.add(d2);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa4b2, 0.62));
+  const d1 = new THREE.DirectionalLight(0xfffdf8, 0.46); d1.position.set(2.4, 4.4, 3.2); scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0xeef4ff, 0.28); d2.position.set(-3.0, 2.2, -2.4); scene.add(d2);
   root = new THREE.Group(); scene.add(root);
   controls = new Orbit(camera, renderer.domElement);
   controls.onI = () => { if (st.cam !== 'free') { st.cam = 'free'; syncSeg('cam-group', 'cam', 'free'); } };
@@ -286,7 +284,7 @@ function buildSceneForPitch() {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
     g.setIndex(new THREE.BufferAttribute(mu.faces, 1));
-    const colHex = td.cat === 'ligament' ? 0xcfd3dc : (td.cat === 'retinaculum' ? 0xcfd3dc : 0xd2d6de);
+    const colHex = td.cat === 'ligament' ? 0xd2d7e0 : (td.cat === 'retinaculum' ? 0xd2d7e0 : 0xd8dde6);
     const mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.46, metalness: 0.05, side: THREE.FrontSide, transparent: true, opacity: st.musOp * 0.92, depthWrite: st.musOp > 0.95 });
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
@@ -418,7 +416,7 @@ function updateScene() {
     if (t.kind === 'm') {
       const o = (SEL.length && !isSel) ? Math.min(st.musOp, 0.16) : st.musOp;
       if (tb.mBelly.opacity !== o) { tb.mBelly.opacity = o; tb.mBelly.depthWrite = o > 0.97; }
-      tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.12) : new THREE.Color(0);
+      tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.14) : new THREE.Color(0);
       const g = tb.mesh.geometry;
       if (tb.mu.hasT) {
         const keyC = ((col.r * 255) | 0) << 16 | ((col.g * 255) | 0) << 8 | ((col.b * 255) | 0);
@@ -426,7 +424,7 @@ function updateScene() {
           tb._lastC = keyC;
           const ca = g.attributes.color.array, tf = tb.mu.tFac, nv = tb.mu.nv;
           const cr = col.r, cg = col.g, cb = col.b;
-          const tr = 0.769, tg = 0.796, tb2 = 0.839; // #c4cbd6 冷珍珠灰肌腱色（與溫暖象牙白骨骼區隔）
+          const tr = 0.831, tg = 0.855, tb2 = 0.890; // #d4dae3 明亮冷珍珠灰肌腱色（與溫暖象牙白骨骼區隔）
           for (let v = 0; v < nv; v++) {
             const f = tf[v] / 255.0, fm = 1.0 - f;
             ca[v * 3]     = cr * fm + tr * f;
@@ -453,7 +451,7 @@ function updateScene() {
       continue;
     }
     tb.mBelly.color.copy(col);
-    tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.12) : new THREE.Color(0);
+    tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.14) : new THREE.Color(0);
     const S = t.side, hum = po[S + '_humerus'], fo = po[S + '_ulna'], u = MAN.ucl[S];
     const off = { ant: [0.004, 0, 0.002], post: [-0.004, 0, 0.002], pb: [-0.009, -0.002, 0.003] }[t.tab];
     const wp = [toWorld(hum, [u.o[0] + off[0], u.o[1] + off[1], u.o[2] + off[2]]), toWorld(fo, [u.i[0] + off[0] * 0.6, u.i[1], u.i[2] + off[2]])];

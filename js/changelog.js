@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.10.2',
+    time: '2026-12-16 00:55:00',
+    cat: 'fix',
+    zhTitle: '修正 v2.10.1 畫面過暗發黑：移除無 Gamma 校正的 ACES 色調壓縮並校準三點自然補光',
+    enTitle: 'Fix Overly Dark 3D Shading from v2.10.1: Remove Uncompensated ACES Shadow Crush & Rebalance Atlas Lighting',
+    zhDesc: '修正 v2.10.1 因在線性色彩管線直接開啟 ACESFilmicToneMapping（暗部呈二次曲線壓黑）且主環境光偏低所導致的模型發黑、陰影死沉問題：改回無暗部壓黑之標準線性渲染，重新校準三點醫學圖譜光源（HemisphereLight 0.62 + 主光 0.46 + 補光 0.28），將選取肌肉自發光設為 0.14、肌腱提亮為明亮冷珍珠灰 #d4dae3，兼顧柔和清晰的骨骼立體明暗、不爆白也不死黑，並忠實呈現色階原色。',
+    enDesc: 'Fixed the overly dark/charcoal 3D shading introduced in v2.10.1 caused by enabling ACESFilmicToneMapping without sRGB gamma encoding alongside dim fill lighting. Restored uncrushed linear tone rendering with a calibrated 3-point medical-atlas light rig (HemisphereLight 0.62, key light 0.46, cool rim fill 0.28), set selected-tissue emissive to 0.14, and brightened tendon contrast to clean pearl-silver (#d4dae3)—preserving crisp bone modeling without clipping to white or crushing shadows into charcoal.'
+  },
+  {
     ver: 'v2.10.1',
     time: '2026-12-15 02:39:00',
     cat: 'fix',
