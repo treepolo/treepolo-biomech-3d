@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>投球 3D 解剖與生物力學（Z-Anatomy · DQS）</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c6ff3d'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%230b1200' stroke-width='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=2.10.4">
+  <link rel="stylesheet" href="css/style.css?v=2.10.5">
 </head>
 <body data-skin="c" class="loading boot">
 <div id="loader">
@@ -22,11 +22,11 @@
 </div>
 <div id="app">
 <header id="hdr">
-  <div class="brand"><span class="logo"></span><div><h1>投球 3D 解剖與生物力學</h1><p class="sub">OBP 360 Hz 實測關節中心 · Z-Anatomy 真實肌肉/肌腱/腱膜 · Scale-then-DQS 蒙皮</p></div></div>
+  <div class="brand"><span class="logo"></span><div><h1>投球 3D 解剖與生物力學</h1></div></div>
   <div class="hdr-r">
     <div class="seg" id="skin-group" title="介面風格"><button data-skin="c">轉播</button><button data-skin="d">藍圖</button><button data-skin="a">實驗室</button><button data-skin="b">圖譜</button></div>
     <select id="pitch-select" class="hidden"></select>
-    <button id="btn-changelog" class="btn" title="更新日誌 / Changelog">更新日誌 <span id="app-ver" class="ver-badge">v2.10.4</span></button>
+    <button id="btn-changelog" class="btn" title="更新日誌 / Changelog">更新日誌 <span id="app-ver" class="ver-badge">v2.10.5</span></button>
     <button id="btn-fs" class="btn"><span id="txt-fs">全螢幕 3D</span></button>
   </div>
 </header>
@@ -34,7 +34,7 @@
   <label class="btn primary"><span>一次選取兩個 CSV</span><input id="file-both" type="file" multiple hidden></label>
   <label id="lbl-lm" class="btn"><span id="status-lm">1. landmarks.csv</span><input id="file-lm" type="file" hidden></label>
   <label id="lbl-ja" class="btn"><span id="status-ja">2. joint_angles.csv</span><input id="file-ja" type="file" hidden></label>
-  <div id="import-msg">已載入內建範例（可拖放 OBP CSV 匯入其他球）</div>
+  <div id="import-msg"></div>
 </div>
 <main id="workspace">
   <section id="left-stage">
@@ -70,11 +70,11 @@
       <div class="row wrap small">
         <label class="rng">骨骼不透明度 <input id="bone-op" type="range" min="0.05" max="1" step="0.05" value="1"><span id="lbl-bone-op">100%</span></label>
         <label class="rng">肌肉不透明度 <input id="mus-sc" type="range" min="0.05" max="1" step="0.05" value="1"><span id="lbl-mus-sc">100%</span></label>
-        <label class="chk"><input id="chk-lit" type="checkbox" checked> 顯示含文獻估計的肌肉 ◇</label>
+        <label class="chk"><input id="chk-lit" type="checkbox" checked> 含文獻估計 ◇</label>
         <label class="chk"><input id="chk-tend" type="checkbox" checked> 肌腱／腱膜／韌帶</label>
-        <select id="sel-color"><option value="vel">著色：dL/dt 變化速度</option><option value="strain">著色：長度伸長率 %</option><option value="acc">著色：d²L/dt² 加速度</option></select>
-        <select id="sel-vis"><option value="all">顯示：全部</option><option value="group">顯示：僅所選群組</option><option value="solo">顯示：僅所選組織</option></select>
-        <label class="chk" id="abs-wrap"><input id="chk-abs" type="checkbox"> 顯示絕對值大小（不分正負）</label>
+        <select id="sel-color"><option value="vel">dL/dt 變化速度</option><option value="strain">ΔL% 伸長率</option><option value="acc">d²L/dt² 加速度</option></select>
+        <select id="sel-vis"><option value="all">顯示全部</option><option value="group">僅所選群組</option><option value="solo">僅所選組織</option></select>
+        <label class="chk" id="abs-wrap"><input id="chk-abs" type="checkbox"> 絕對值</label>
         <label class="chk"><input id="chk-skin" type="checkbox" checked> 骨骼</label>
       </div>
       <div class="legend"><span id="legend-neg">向心縮短 (−)</span><div class="bar"></div><span id="legend-pos">離心拉長 (+)</span></div>
@@ -84,58 +84,56 @@
     <nav class="tabs" id="tabs"><button data-tab="charts" class="on">單一組織曲線</button><button data-tab="table">組織總覽表</button><button data-tab="verify">數據與驗證</button></nav>
     <div id="tab-charts" class="tab">
       <div class="card">
-        <div class="row"><label class="lab">選擇組織</label><input id="tp-q" type="search" placeholder="搜尋：棘下、infra、biceps…" autocomplete="off"></div>
+        <div class="row"><input id="tp-q" type="search" placeholder="搜尋組織：棘下、infra、biceps…" autocomplete="off"></div>
         <div id="tp-res" class="tpres hidden"></div>
         <div class="row tp3"><select id="tp-region"></select><select id="tp-func"></select></div>
         <div class="row"><select id="muscle-select"></select></div>
-        <div class="tpnote">左右跟隨上方「雙側／投球側／手套側」切換；雙側時兩條曲線疊圖（實線＝投球側、虛線＝手套側）。</div>
-        <div class="info">
+        <div id="m-info" class="info hidden">
           <div class="row"><b id="m-title"></b><span id="m-tags" class="tags"></span></div>
           <div><b class="c1">起點：</b><span id="m-orig"></span></div>
           <div id="m-via-row"><b class="c2">繞行：</b><span id="m-via"></span></div>
           <div><b class="c3">止點：</b><span id="m-ins"></span></div>
-          <div id="m-note" class="note"></div>
+          <div id="m-note" class="note hidden"></div>
         </div>
       </div>
       <div class="kpis">
         <div class="kpi"><small>長度 L</small><b><span id="kpi-L">0.00</span><i>cm</i></b><em>L₀=<span id="kpi-L0">0.0</span>cm</em></div>
-        <div class="kpi"><small>伸長率 ΔL%</small><b id="kpi-str">+0.0%</b><em>相對中立站姿</em></div>
+        <div class="kpi"><small>伸長率 ΔL%</small><b id="kpi-str">+0.0%</b></div>
         <div class="kpi"><small>速度 dL/dt</small><b id="kpi-v">0.0</b><em id="kpi-v-state">cm/s</em></div>
         <div class="kpi"><small>加速度 d²L/dt²</small><b id="kpi-a">0</b><em>cm/s²</em></div>
       </div>
       <div class="card">
-        <div class="row"><b class="lab">同步曲線（橫向拖曳）</b><select id="sel-smooth"><option value="0">平滑：0（原始）</option><option value="3" selected>平滑：3 點零相位</option><option value="5">平滑：5 點零相位</option></select></div>
-        <div class="chart"><span>1. 長度 L(t) cm <i>虛線 = L₀</i></span><canvas id="cv-len"></canvas></div>
-        <div class="chart"><span>2. 變化速度 dL/dt (cm/s) <i class="pos">＋拉長</i> <i class="neg">－縮短</i></span><canvas id="cv-vel"></canvas></div>
-        <div class="chart"><span>3. 變化加速度 d²L/dt² (cm/s²)</span><canvas id="cv-acc"></canvas></div>
+        <div class="row"><b class="lab">同步曲線</b><select id="sel-smooth"><option value="0">平滑：0</option><option value="3" selected>平滑：3 點</option><option value="5">平滑：5 點</option></select></div>
+        <div class="chart"><span>1. 長度 L (cm) <i>⋯ L₀</i></span><canvas id="cv-len"></canvas></div>
+        <div class="chart"><span>2. 速度 dL/dt (cm/s)</span><canvas id="cv-vel"></canvas></div>
+        <div class="chart"><span>3. 加速度 d²L/dt² (cm/s²)</span><canvas id="cv-acc"></canvas></div>
       </div>
       <div class="card" id="grf-card">
-        <div class="row"><b class="lab">地面反作用力（力板 1080 Hz，%體重）</b><select id="grf-comp"><option value="z">垂直 Fz</option><option value="x">前後 Fx</option><option value="y">側向 Fy</option><option value="m">合力 |F|</option></select></div>
-        <div class="row small"><label class="chk"><input id="chk-grf" type="checkbox" checked> 3D 顯示力向量</label><span>右側數值：後腳 / 前導腳（實線＝後腳，虛線＝前導腳）</span></div>
+        <div class="row"><b class="lab">地面反作用力 (%BW)</b><select id="grf-comp"><option value="z">垂直 Fz</option><option value="x">前後 Fx</option><option value="y">側向 Fy</option><option value="m">合力 |F|</option></select></div>
+        <div class="row small"><label class="chk"><input id="chk-grf" type="checkbox" checked> 3D 力向量</label><span>實線 後腳 · 虛線 前導腳</span></div>
         <div class="chart"><canvas id="cv-grf"></canvas></div>
-        <div id="grf-note" class="tpnote">x 為前進（本壘）方向為正；OBP 未提供壓力中心，向量畫在腳踝正下方的丘面上，長度 0.55 m ＝ 1 倍體重。方向已用衝量－動量定理驗證。</div>
       </div>
     </div>
     <div id="tab-table" class="tab hidden">
       <div class="card">
         <div id="func-chips" class="chips"></div>
         <div class="row small"><select id="tbl-func"></select><input id="tbl-q" type="search" placeholder="搜尋名稱…"></div>
-        <div class="row small"><span>排序：</span><div class="seg" id="sort-group"><button data-sort="default" class="on">預設</button><button data-sort="strain">|伸長率|</button><button data-sort="vel">|dL/dt|</button><button data-sort="acc">|d²L/dt²|</button></div></div>
+        <div class="row small"><div class="seg" id="sort-group"><button data-sort="default" class="on">預設</button><button data-sort="strain">|伸長率|</button><button data-sort="vel">|dL/dt|</button><button data-sort="acc">|d²L/dt²|</button></div></div>
       </div>
-      <div class="card flush"><div class="tw"><table><thead><tr><th>組織（點選聚焦）</th><th>L(cm)</th><th>ΔL%</th><th>dL/dt</th><th>d²L/dt²</th></tr></thead><tbody id="tbl-body"></tbody></table></div></div>
+      <div class="card flush"><div class="tw"><table><thead><tr><th>組織</th><th>L(cm)</th><th>ΔL%</th><th>dL/dt</th><th>d²L/dt²</th></tr></thead><tbody id="tbl-body"></tbody></table></div></div>
     </div>
     <div id="tab-verify" class="tab hidden">
       <div class="card">
         <b class="h">實測受試者結構與模型貼合</b>
         <div class="grid2 mono">
-          <div>投球場次：<b id="v-pitch">—</b></div><div>慣用手偵測：<b id="v-hand">—</b></div>
-          <div>取樣/幀數：<b id="v-hz">—</b></div><div>髖寬（實測 / 網格）：<b id="v-pw">—</b></div>
+          <div>投球場次：<b id="v-pitch">—</b></div><div>慣用手：<b id="v-hand">—</b></div>
+          <div>取樣/幀數：<b id="v-hz">—</b></div><div>髖寬：<b id="v-pw">—</b></div>
           <div>投球側 股骨/脛骨：<b id="v-rseg">—</b></div><div>手套側 股骨/脛骨：<b id="v-lseg">—</b></div>
           <div>投球側 上臂/前臂：<b id="v-rarm">—</b></div><div>手套側 上臂/前臂：<b id="v-larm">—</b></div>
         </div>
-        <div class="mono box"><div class="h2">骨骼網格尺度（網格 → 實測）</div><div id="v-scales"></div></div>
-        <div class="mono box"><div class="h2">模型關節 vs 實測 landmark 平均誤差</div><div id="v-err"></div></div>
-        <div class="mono box"><div class="h2">OBP 關節角（即時，X / Y / Z）</div><div style="font-size:11px;opacity:.75;margin-bottom:4px">髖 x/y、膝：已按「髖寬÷1.5」估算校正；髖 z、骨盆等其餘為 Driveline 原值</div><div>pelvis_angle：<b id="ja-pel">—</b></div><div>rear_hip_angle：<b id="ja-rhip">—</b></div><div>lead_hip_angle：<b id="ja-lhip">—</b></div><div>knee_angle_x（後 / 前）：<b id="ja-knee">—</b></div></div>
+        <div class="mono box"><div class="h2">骨骼網格尺度</div><div id="v-scales"></div></div>
+        <div class="mono box"><div class="h2">關節中心誤差</div><div id="v-err"></div></div>
+        <div class="mono box"><div class="h2">OBP 關節角 (X / Y / Z)</div><div>pelvis_angle：<b id="ja-pel">—</b></div><div>rear_hip_angle：<b id="ja-rhip">—</b></div><div>lead_hip_angle：<b id="ja-lhip">—</b></div><div>knee_angle_x（後 / 前）：<b id="ja-knee">—</b></div></div>
       </div>
       <div class="card">
         <b class="h">即時 OBP 關節角 (deg)</b>
@@ -151,14 +149,12 @@
     <div class="cl-head">
       <div>
         <h2 id="cl-title">更新日誌 · Changelog</h2>
-        <p class="cl-sub">最新功能、除錯修復與演算法紀錄（時間為 UTC+8） · Latest features, bug fixes &amp; algorithm updates (UTC+8)</p>
       </div>
       <button id="cl-close" class="cl-x" aria-label="關閉 / Close" title="關閉 / Close">×</button>
     </div>
     <div id="cl-filters" class="cl-filters"></div>
     <div id="cl-list" class="cl-list"></div>
     <div class="cl-foot">
-      <span class="cl-hint">可隨時點擊右上角「更新日誌」重新開啟 · Reopen anytime via top-right "更新日誌"</span>
       <button id="cl-ok" class="btn primary">開始使用 · Start</button>
     </div>
   </div>
@@ -169,12 +165,12 @@
   <button id="upd-close" class="upd-x" type="button" aria-label="稍後提醒">×</button>
 </div>
 <script src="js/three.min.js"></script>
-<script src="js/core.js?v=2.10.4"></script>
-<script src="js/kinematics.js?v=2.10.4"></script>
-<script src="js/skinning.js?v=2.10.4"></script>
-<script src="js/bio.js?v=2.10.4"></script>
-<script src="js/scene.js?v=2.10.4"></script>
-<script src="js/changelog.js?v=2.10.4"></script>
-<script src="js/ui.js?v=2.10.4"></script>
+<script src="js/core.js?v=2.10.5"></script>
+<script src="js/kinematics.js?v=2.10.5"></script>
+<script src="js/skinning.js?v=2.10.5"></script>
+<script src="js/bio.js?v=2.10.5"></script>
+<script src="js/scene.js?v=2.10.5"></script>
+<script src="js/changelog.js?v=2.10.5"></script>
+<script src="js/ui.js?v=2.10.5"></script>
 </body>
 </html>

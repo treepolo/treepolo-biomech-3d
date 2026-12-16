@@ -575,7 +575,7 @@ async function loadPitch(d, opt) {
   await computeBio(pr);
   await pr(0.92, '建立 3D 場景…');
   buildSceneForPitch();
-  if (d.mph) $('import-msg').textContent = '內建 ' + d.id + '（' + d.mph.toFixed(1) + ' mph，' + N + ' 幀 360 Hz＋力板 1080 Hz）';
+  if (d.mph) $('import-msg').textContent = '';
   if (st.sel && !TIS.find(t => t.id === st.sel)) st.sel = null;
   populateSelect(); refreshTblFuncs(); renderChips(); renderMarkers(); updateVerifyStatic(); updateEventBtns(); updLegend();
   await pr(0.98, '完成…');
@@ -788,16 +788,12 @@ function populateSelect() {
 }
 function renderInfo() {
   const t = TIS.find(x => x.id === st.sel);
-  if (!t) {
-    $('m-title').textContent = '（未選擇組織）'; $('m-tags').innerHTML = '';
-    $('m-orig').textContent = '—'; $('m-ins').textContent = '—'; $('m-via').textContent = '—';
-    $('m-note').textContent = '從上方選單或「組織總覽表」點選一條組織；選單第一項可取消選取。';
-    return;
-  }
+  $('m-info').classList.toggle('hidden', !t);
+  if (!t) return;
   $('m-title').textContent = st.side === 'both' && t.side !== 'C' ? t.name.replace(/^[右左] /, '') + '（雙側）' : t.name + (t.side === 'C' ? '' : role(t.side) === 'throw' ? '（投球側）' : '（手套側）');
   const tags = [GRP[t.grp]]; if (t.kind === 'u') tags.push('查表長度');
   $('m-tags').innerHTML = tags.map(x => `<span class="tag">${x}</span>`).concat((t.litTags || []).map(x => `<span class="tag lit">${x}</span>`), (t.notes || []).map(x => `<span class="tag warn">${x}</span>`)).join('');
-  const loc = p => `局部 (前${fmt(p[0] * 100)}, 上${fmt(p[1] * 100)}, 右${fmt(p[2] * 100)}) cm`;
+  const loc = p => `(前${fmt(p[0] * 100)}, 上${fmt(p[1] * 100)}, 右${fmt(p[2] * 100)}) cm`;
   if (t.kind === 'm') {
     const m = t.m, mtu = m.mtu;
     const pA = mtu[0], pB = mtu[mtu.length - 1];
@@ -806,20 +802,23 @@ function renderInfo() {
     const via = mtu.slice(1, -1).map(p => segzh(MAN.segs[p[0]].n));
     const JZH = { hip: '髖', knee: '膝', sh: '肩', el: '肘', ank: '踝', rad: '橈骨頸' };
     const DZH = { post: '後側', ant: '前側', sup: '上側', latpost: '後外側', infpost: '後下側', postlat: '後外側' };
-    const wTxt = t.mtuWraps ? t.mtuWraps.map(w => `${JZH[w.j] || w.j}${DZH[w.dir] || ''}圓柱繞行`).join(' ＋ ') : '';
-    $('m-via').textContent = [via.join(' → '), wTxt].filter(Boolean).join('；') || '（起止點直連；視覺採 DQS 雙四元數平滑蒙皮）';
-    const hasT = !!m.hasT;
-    const lines = [`形狀：Z-Anatomy 真實解剖網格（${m.nv} 頂點 / ${m.nf} 面${hasT ? '，含真實解剖肌腱段' : ''}），Scale-then-DQS 雙四元數蒙皮；長度由獨立解耦的解剖 MTU 路徑計算。`];
-    if (t.litTags.length) lines.push('◇ ' + t.litTags.join('；') + '：此長度含文獻估計的運動，不是實測。');
-    if (t.rigid) lines.push('此肌肉兩端都在同一剛體上，本模型沒有該處的關節資料，所以長度不變。');
-    $('m-note').textContent = lines.join(' ');
+    const wTxt = t.mtuWraps ? t.mtuWraps.map(w => `${JZH[w.j] || w.j}${DZH[w.dir] || ''}繞行`).join(' ＋ ') : '';
+    const viaTxt = [via.join(' → '), wTxt].filter(Boolean).join('；');
+    $('m-via').textContent = viaTxt;
+    $('m-via-row').classList.toggle('hidden', !viaTxt);
+    const lines = [];
+    if (t.litTags.length) lines.push('◇ ' + t.litTags.join('；') + '（含文獻估計）');
+    if (t.rigid) lines.push('兩端同剛體（等長）');
+    $('m-note').textContent = lines.join(' · ');
+    $('m-note').classList.toggle('hidden', !lines.length);
   } else {
-    $('m-orig').textContent = '肱骨 內上髁（Z-Anatomy 網格量得）';
-    $('m-ins').textContent = '尺骨 sublime tubercle（Z-Anatomy 網格量得）';
-    $('m-via').textContent = '—';
-    $('m-note').textContent = '長度＝本專案 UCL 3D 模型的查表值（含足印、無外翻負荷），隨肘屈曲角變化。';
+    $('m-orig').textContent = '肱骨內上髁';
+    $('m-ins').textContent = '尺骨 sublime tubercle';
+    $('m-via').textContent = '';
+    $('m-via-row').classList.add('hidden');
+    $('m-note').textContent = '';
+    $('m-note').classList.add('hidden');
   }
-  $('m-via-row').classList.toggle('hidden', false);
 }
 function refreshTblFuncs() {
   const fs = []; TIS.filter(t => st.group === 'all' || t.grp === st.group).forEach(t => funcOf(t).forEach(f => { if (!fs.includes(f)) fs.push(f); }));
@@ -873,24 +872,20 @@ function updateVerifyStatic() {
   $('v-rarm').textContent = L(T, 'lenH') + ' / ' + L(T, 'lenA') + ' cm';
   $('v-larm').textContent = L(O, 'lenH') + ' / ' + L(O, 'lenA') + ' cm';
   $('v-scales').innerHTML = [
-    ['胸廓（整體）', sc.th], ['骨盆（寬 / 高深）', sc.hipw, sc.pel],
+    ['胸廓', sc.th], ['骨盆（寬 / 高深）', sc.hipw, sc.pel],
     ['投球側 股骨 / 脛骨', sc[T].F, sc[T].T], ['投球側 上臂 / 前臂 / 手', sc[T].H, sc[T].A, sc[T].W],
     ['手套側 股骨 / 脛骨', sc[O].F, sc[O].T], ['手套側 上臂 / 前臂 / 手', sc[O].H, sc[O].A, sc[O].W]
   ].map(r => `${r[0]}：<b>${r.slice(1).map(x => '×' + x.toFixed(2)).join(' / ')}</b>`).join('<br>');
   const e = P.err, fm = x => x.toFixed(1) + ' mm';
   $('v-err').innerHTML = ['R', 'L'].map(S => `${S === T ? '投球側' : '手套側'}：膝 <b>${fm(e[S].knee)}</b>｜踝 <b>${fm(e[S].ankle)}</b>｜肘 <b>${fm(e[S].elbow)}</b>｜腕 <b>${fm(e[S].wrist)}</b>`).join('<br>');
   const cacheSummary = ASSET_STAT.cached === 6 && ASSET_STAT.fetched === 0
-    ? `本機命中 6/6（${ASSET_STAT.backend}，0 KB 網路下載）`
+    ? `本機快取 6/6（${ASSET_STAT.backend}）`
     : ASSET_STAT.backend !== 'none'
-      ? `本機命中 ${ASSET_STAT.cached}/6，網路下載 ${ASSET_STAT.fetched}/6（已寫入 ${ASSET_STAT.backend}）`
-      : `網路下載 ${ASSET_STAT.fetched}/6（本機快取未啟用）`;
+      ? `本機 ${ASSET_STAT.cached}/6 · 下載 ${ASSET_STAT.fetched}/6（${ASSET_STAT.backend}）`
+      : `網路下載 ${ASSET_STAT.fetched}/6`;
   $('v-notes').innerHTML =
-    '<u>3D 解剖資產與演算法（v2.0）：</u>本版採用 <b>Z-Anatomy (CC BY-SA 4.0)</b> 高精解剖骨骼、肌肉（含每條肌肉原生解剖肌腱段、真實肩胛下肌與獨立髕骨）與獨立肌腱／腱膜／支持帶／韌帶（阿基里斯腱、髂脛束、胸腰筋膜、腹白線、腕踝支持帶、十字韌帶等）。視覺層全面升級為 <b>Scale-then-DQS 雙四元數蒙皮</b>（搭配骨面距離＋網格拉普拉斯平滑權重與保層次骨面包繞）；生物力學計算層完全解耦，由骨面起止點解剖 MTU 路徑獨立計算 L(t)、ΔL%、dL/dt 與 d²L/dt²。<br>' +
-    '<u>髖點校正（估算）：</u>Driveline 的髖點由「ASIS 距離×1.5」算出；此處假設前後、左右、上下三個偏移都被放大 1.5 倍並除回。髖 x/y 與膝角依同一套座標軸前後重算的差值校正，髖 z 與 centerofmass 維持 Driveline 原值。<br>' +
-    '<u>肩帶閉鍊校正（方案 B＋上肢剛體平移）：</u>保留 v2.7 肩胛骨 3-DOF 貼合，胸骨高度逐幀追蹤實測 thorax_prox、上胸廓分擔 40% 雙肩扭轉並以剛體定長鎖骨限制胸鎖生理行程；盂肱修正位移同步剛體平移整條上肢（shoulder_jc、elbow_jc、wrist_jc、hand_jc，原值備份於 lm0），確保肩外展／水平外展／外旋與肘屈曲維持 0.0° 失真。<br>' +
-    '<u>本機資產快取（桌機／手機通用）：</u>版本 <code>' + ASSET_VER + '</code>（' + cacheSummary + '），JS 更新時免重抓 3D 模型與球資料。<a href="#" id="btn-clear-cache" style="color:var(--acc);margin-left:6px">清除快取並重載</a><br>' +
-    '<u>實測與文獻估計（◇）：</u>骨盆、胸廓、頭、肱骨（含實測肩角 Z-Y-Z 軸向）、股骨（含實測髖角 X-Y-Z 軸向）、脛骨、足、手來自 OBP 18 標記點與 25 條關節角；肩胛骨（2-DOF 肩胛-胸廓橢球貼合）、鎖骨與前臂旋前（Manzi 2023）為文獻估計。脊柱 T2–T12 與 L1–L5 採單一連續三次 Hermite 曲線；髕骨沿股骨滑車弧面隨膝屈曲滑動。<br>' +
-    '<u>授權：</u>OBP CC BY-NC-SA 4.0（Driveline Baseball）；Z-Anatomy CC BY-SA 4.0（Gauthier Kervyn，衍生自 BodyParts3D CC BY-SA 2.1 JP, DBCLS）。';
+    `資產 <code>${ASSET_VER}</code>（${cacheSummary}）<a href="#" id="btn-clear-cache" style="color:var(--acc);margin-left:8px">清除快取並重載</a><br>` +
+    'OBP CC BY-NC-SA 4.0（Driveline Baseball）· Z-Anatomy CC BY-SA 4.0';
   const bcc = $('btn-clear-cache');
   if (bcc) bcc.onclick = e => { e.preventDefault(); clearAssetCache().finally(() => location.reload()); };
 }
@@ -899,11 +894,11 @@ function updateJA() {
   const j = st.P.fr[Math.round(st.f)].jc || st.P.fr[Math.round(st.f)].ja;
   const g = n => [j[n + '_x'], j[n + '_y'], j[n + '_z']].map(v => isFinite(v) ? v.toFixed(1) : '—').join(' / ');
   const rows = [
-    ['pelvis_angle (X/Y/Z)', g('pelvis_angle')], ['torso_angle (X/Y/Z)', g('torso_angle')],
-    ['torso_pelvis_angle', g('torso_pelvis_angle')], ['rear_hip_angle（x/y 校正，z 原值）', g('rear_hip_angle')],
-    ['lead_hip_angle（x/y 校正，z 原值）', g('lead_hip_angle')], ['shoulder_angle', g('shoulder_angle')],
-    ['膝 x（校正；軸心 / 前導）', (j.rear_knee_angle_x || 0).toFixed(1) + '° / ' + (j.lead_knee_angle_x || 0).toFixed(1) + '°'],
-    ['肘 x（投球 / 手套）', (j.elbow_angle_x || 0).toFixed(1) + '° / ' + (j.glove_elbow_angle_x || 0).toFixed(1) + '°']
+    ['pelvis_angle', g('pelvis_angle')], ['torso_angle', g('torso_angle')],
+    ['torso_pelvis_angle', g('torso_pelvis_angle')], ['rear_hip_angle', g('rear_hip_angle')],
+    ['lead_hip_angle', g('lead_hip_angle')], ['shoulder_angle', g('shoulder_angle')],
+    ['knee_angle_x（後 / 前）', (j.rear_knee_angle_x || 0).toFixed(1) + '° / ' + (j.lead_knee_angle_x || 0).toFixed(1) + '°'],
+    ['elbow_angle_x（投 / 手）', (j.elbow_angle_x || 0).toFixed(1) + '° / ' + (j.glove_elbow_angle_x || 0).toFixed(1) + '°']
   ];
   $('ja-box').innerHTML = rows.map(r => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
 }
@@ -926,8 +921,8 @@ function updLegend() {
     }
   } else {
     L = A
-      ? { vel: ['0（各組織獨立）', '各組織最大 |dL/dt|'], acc: ['0（各組織獨立）', '各組織最大 |d²L/dt²|'] }[st.color]
-      : { vel: ['各組織最大縮短 (−)', '各組織最大拉長 (+)'], strain: ['各組織本球最短', '各組織本球最長'], acc: ['各組織最大收縮 |a|', '各組織最大離心 |a|'] }[st.color];
+      ? { vel: ['0', '最大 |dL/dt|'], acc: ['0', '最大 |d²L/dt²|'] }[st.color]
+      : { vel: ['最大縮短 (−)', '最大拉長 (+)'], strain: ['最短', '最長'], acc: ['最大收縮 |a|', '最大離心 |a|'] }[st.color];
     if (d && d.iso) L = [L[0], L[1] + '（等長）'];
   }
   $('legend-neg').textContent = L[0]; $('legend-pos').textContent = L[1];

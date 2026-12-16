@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.10.5',
+    time: '2026-12-16 23:55:00',
+    cat: 'imp',
+    zhTitle: '精簡全介面冗餘副標、操作提示與技術說明文字',
+    enTitle: 'Declutter UI by Removing Unnecessary Secondary Labels, Hints & Boilerplate Descriptions',
+    zhDesc: '依「以版面配置取代多餘說明」原則清理全介面冗餘文字：移除標題副標、內建範例重複狀態列、側別與圖表操作說明、未選組織時的空白起止點框與預設引導、每條肌肉重複出現的網格／DQS 技術介紹、地面反作用力說明文字、驗證頁冗長方法論段落與更新日誌副標／提示，讓排版與數值直接說話。',
+    enDesc: 'Streamlined the entire UI by removing unnecessary secondary labels and descriptions: removed the header subtitle, redundant built-in pitch banner, side/chart usage hints, empty tissue-info placeholder and boilerplate mesh notes, GRF footnote, verbose verification essays, and changelog modal subtitle/hint.'
+  },
+  {
     ver: 'v2.10.4',
     time: '2026-12-16 01:40:00',
     cat: 'fix',
