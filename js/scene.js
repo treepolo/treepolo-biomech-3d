@@ -206,7 +206,7 @@ function buildSceneForPitch() {
     g.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
     const m = new THREE.Mesh(g, mat);
-    m.matrixAutoUpdate = false; m.renderOrder = 1; root.add(m);
+    m.matrixAutoUpdate = false; m.renderOrder = 2; root.add(m);
     boneMeshes[s.n] = m;
     if (isFoot) {
       const fp = footParts(s);
@@ -216,7 +216,7 @@ function buildSceneForPitch() {
         g2.setIndex(new THREE.BufferAttribute(fp.idxT, 1));
         g2.computeVertexNormals();
         const m2 = new THREE.Mesh(g2, mat);
-        m2.matrixAutoUpdate = false; m2.renderOrder = 1; root.add(m2);
+        m2.matrixAutoUpdate = false; m2.renderOrder = 2; root.add(m2);
         boneMeshes[s.n + '_toes'] = m2;
       }
     }
@@ -237,7 +237,7 @@ function buildSceneForPitch() {
     g.setIndex(new THREE.BufferAttribute(fi, 1));
     const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
     const m = new THREE.Mesh(g, mat);
-    m.frustumCulled = false; m.renderOrder = 1; root.add(m);
+    m.frustumCulled = false; m.renderOrder = 2; root.add(m);
     boneMeshes[sk.n] = m;
     m.userData.skin = { bp, idx: new Uint8Array(BIN, sk.offI, nv * 4).slice(), w: new Uint8Array(BIN, sk.offW, nv * 4).slice() };
   }
@@ -253,12 +253,12 @@ function buildSceneForPitch() {
       let mBelly;
       if (mu.hasT) {
         g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
-        mBelly = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.56, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp > 0.97 });
+        mBelly = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.56, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.98 });
       } else {
-        mBelly = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.58, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp > 0.97 });
+        mBelly = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.58, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.98 });
       }
       const mesh = new THREE.Mesh(g, mBelly);
-      mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
+      mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false;
       root.add(mesh);
       tubes[t.id] = { t, mesh, mu, mBelly, _lastC: -1 };
       continue;
@@ -272,7 +272,7 @@ function buildSceneForPitch() {
       idx.push(a, c, b, b, c, d2);
     }
     g.setIndex(idx);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0, side: THREE.FrontSide, transparent: true, opacity: 0.95 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.98 });
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false; mesh.renderOrder = 3; root.add(mesh);
     tubes[t.id] = { t, mesh, n, RAD, mBelly: mat };
@@ -285,9 +285,9 @@ function buildSceneForPitch() {
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
     g.setIndex(new THREE.BufferAttribute(mu.faces, 1));
     const colHex = td.cat === 'ligament' ? 0xd9d2c5 : (td.cat === 'retinaculum' ? 0xded9ce : 0xeae5da);
-    const mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.46, metalness: 0.05, side: THREE.FrontSide, transparent: true, opacity: st.musOp * 0.92, depthWrite: st.musOp > 0.95 });
+    const mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.46, metalness: 0.05, side: THREE.FrontSide, transparent: true, opacity: st.musOp * 0.92, depthWrite: false });
     const mesh = new THREE.Mesh(g, mat);
-    mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
+    mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false;
     root.add(mesh);
     tendMeshes[td.id] = { td, mesh, mu, mat };
   }
@@ -406,16 +406,24 @@ function updateScene() {
 
   // 2. 肌肉 + UCL
   const SEL = selIds();
+  const hasGroup = st.group !== 'all' || st.func !== 'all';
   pins.forEach(p => p.visible = false);
   for (const id in tubes) {
     const tb = tubes[id], t = tb.t, vis = visible(t);
     tb.mesh.visible = vis;
     if (!vis) continue;
-    const smp = sample(id, st.f), col = gradCol(colorVal(t, smp));
+    const smp = sample(id, st.f), cv = colorVal(t, smp), col = gradCol(cv);
     const si = SEL.indexOf(id), isSel = si >= 0;
+    const dynOp = st.musOp + (1 - st.musOp) * Math.min(1, Math.abs(cv));
+    let o;
+    if (SEL.length) o = isSel ? dynOp : 0.10;
+    else if (hasGroup) o = inSelectedGroup(t) ? 0.80 : 0.10;
+    else o = dynOp;
+    const solid = o >= 0.98;
+    if (tb.mBelly.opacity !== o) tb.mBelly.opacity = o;
+    if (tb.mBelly.depthWrite !== solid) tb.mBelly.depthWrite = solid;
+    tb.mesh.renderOrder = solid ? 1 : (o <= 0.12 ? 2 : (isSel ? 4 : 3));
     if (t.kind === 'm') {
-      const o = (SEL.length && !isSel) ? Math.min(st.musOp, 0.16) : st.musOp;
-      if (tb.mBelly.opacity !== o) { tb.mBelly.opacity = o; tb.mBelly.depthWrite = o > 0.97; }
       tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.45) : new THREE.Color(0);
       const g = tb.mesh.geometry;
       if (tb.mu.hasT) {
@@ -471,8 +479,10 @@ function updateScene() {
     const vis = showT && sOK;
     tm.mesh.visible = vis;
     if (!vis) continue;
-    const o = SEL.length ? Math.min(st.musOp * 0.92, 0.14) : st.musOp * 0.92;
-    if (tm.mat.opacity !== o) { tm.mat.opacity = o; tm.mat.depthWrite = o > 0.90; }
+    const o = (SEL.length || hasGroup) ? 0.10 : st.musOp * 0.92;
+    if (tm.mat.opacity !== o) tm.mat.opacity = o;
+    if (tm.mat.depthWrite !== (o >= 0.98)) tm.mat.depthWrite = o >= 0.98;
+    tm.mesh.renderOrder = o <= 0.12 ? 2 : 3;
     const g = tm.mesh.geometry;
     const wp = skinMeshDQS(tm.mu, mp, g.attributes.position.array, g.attributes.normal.array, wr);
     g.attributes.position.needsUpdate = true;

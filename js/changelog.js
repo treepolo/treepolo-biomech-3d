@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.11.0',
+    time: '2026-12-17 14:10:00',
+    cat: 'feat',
+    zhTitle: '固定骨骼/肌肉基準不透明度，並依著色指標與群組/組織選取動態連動肌肉透明度',
+    enTitle: 'Fixed Base Opacities & Color-Linked / Selection-Focus Dynamic Muscle Opacity',
+    zhDesc: '移除骨骼與肌肉不透明度手動滑桿，改為固定骨骼 20%、肌肉基準 40%。肌肉不透明度改與目前著色依據雙向對稱連動：中點（如單球伸長率中點、速度或加速度 0）為 40%，往正負兩端極值平滑提高至 100%。未選取特定肌肉但選定群組（部位或功能）時，所選群組肌肉不透明度為 80%、其餘 10%；選取特定肌肉時，其餘所有肌肉不透明度降至 10%。',
+    enDesc: 'Removed the manual bone and muscle opacity sliders, locking bone opacity to 20% and base muscle opacity to 40%. Muscle opacity now dynamically maps symmetrically to the active coloring metric (40% at midpoint, ramping smoothly to 100% toward both positive and negative extremes). Selecting a region/function group without a selected muscle sets in-group muscles to 80% and others to 10%; selecting a muscle drops all other muscles to 10%.'
+  },
+  {
     ver: 'v2.10.5',
     time: '2026-12-16 23:55:00',
     cat: 'imp',

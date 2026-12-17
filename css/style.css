@@ -53,8 +53,6 @@ body.drag-over #import-bar{outline:2px dashed var(--acc)}
 .tread b{display:block;font-size:12px;color:var(--acc)}.tread small{font-size:9px;color:var(--ink2)}
 .ev{padding:3px 8px;border-radius:calc(var(--r) - 2px);border:1px solid var(--line);background:var(--panel2);font:700 10px var(--mono);cursor:pointer}
 .ev:disabled{opacity:.35;cursor:default}.ev:not(:disabled):hover{border-color:var(--acc);color:var(--acc)}
-.rng{display:flex;align-items:center;gap:6px}.rng span{font-family:var(--mono);color:var(--acc);min-width:32px}
-input[type=range]{accent-color:var(--acc);width:90px}
 .chk{display:flex;gap:4px;align-items:center}
 .legend{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--ink2)}
 .legend .bar{flex:1;height:6px;border-radius:99px;background:linear-gradient(90deg,#06b6d4,#3b82f6,#64748b,#f59e0b,#ef4444)}

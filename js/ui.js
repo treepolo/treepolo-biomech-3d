@@ -325,7 +325,7 @@ const st = {
   grfComp: 'z', grfOn: true, abs: false, func: 'all', q: '', pair: 'one',
   skin: 'c', P: null, f: 0, playing: false, spd: 0.25, side: 'both', cam: 'side',
   color: 'vel', vis: 'all', group: 'all', sel: null, smooth: 3, sort: 'default',
-  tab: 'charts', boneOp: 1, musOp: 1, lit: true, showBone: true, showTend: true, dragging: false
+  tab: 'charts', boneOp: 0.2, musOp: 0.4, lit: true, showBone: true, showTend: true, dragging: false
 };
 try { const s = localStorage.getItem('skin2'); if (s) st.skin = s; } catch (_) {}
 
@@ -593,12 +593,16 @@ function funcOf(t) {
   return o.length ? o : ['其他'];
 }
 
+function inSelectedGroup(t) {
+  return (st.group === 'all' || t.grp === st.group) && (st.func === 'all' || funcOf(t).includes(st.func));
+}
+
 function visible(t) {
   const sOK = st.side === 'both' || role(t.side) === 'center' || role(t.side) === st.side;
   if (!sOK) return false;
   if (t.lit && !st.lit && !selIds().includes(t.id)) return false;
   if (st.vis === 'all') return true;
-  if (st.vis === 'group') return (t.grp === st.group || st.group === 'all') && (st.func === 'all' || funcOf(t).includes(st.func));
+  if (st.vis === 'group') return inSelectedGroup(t);
   return selIds().includes(t.id);
 }
 
@@ -947,12 +951,8 @@ function bind() {
   });
   $('side-group').querySelectorAll('button').forEach(b => b.onclick = () => { st.side = b.dataset.side; syncSeg('side-group', 'side', st.side); remapSel(); syncPicker(); renderInfo(); updLegend(); updateFrame(); });
   $('cam-group').querySelectorAll('button').forEach(b => b.onclick = () => { st.cam = b.dataset.cam; syncSeg('cam-group', 'cam', st.cam); applyCam(false); });
-  $('bone-op').value = st.boneOp; $('lbl-bone-op').textContent = Math.round(st.boneOp * 100) + '%';
-  $('mus-sc').value = st.musOp; $('lbl-mus-sc').textContent = Math.round(st.musOp * 100) + '%';
   $('chk-lit').checked = st.lit;
   if ($('chk-tend')) { $('chk-tend').checked = st.showTend; $('chk-tend').onchange = e => { st.showTend = e.target.checked; updateFrame(); }; }
-  $('bone-op').oninput = e => { st.boneOp = +e.target.value; $('lbl-bone-op').textContent = Math.round(st.boneOp * 100) + '%'; for (const k in boneMeshes) { boneMeshes[k].material.opacity = st.boneOp; boneMeshes[k].material.depthWrite = st.boneOp > 0.95; } };
-  $('mus-sc').oninput = e => { st.musOp = +e.target.value; $('lbl-mus-sc').textContent = Math.round(st.musOp * 100) + '%'; updateFrame(); };
   if ($('chk-lit')) $('chk-lit').onchange = e => { st.lit = e.target.checked; updateFrame(); };
   $('chk-skin').checked = st.showBone; $('chk-skin').onchange = e => { st.showBone = e.target.checked; updateFrame(); };
   $('sel-color').value = st.color; $('sel-color').onchange = e => { st.color = e.target.value; updLegend(); updateFrame(); };
