@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.12.1',
+    time: '2026-12-17 15:12:00',
+    cat: 'fix',
+    zhTitle: '修復行動網路偶發遺失 three.min.js 導致 98% 出現「THREE is not defined」失敗的問題',
+    enTitle: 'Auto-Retry Three.js Script Load on Flaky Connections to Prevent 98% "THREE is not defined" Boot Failure',
+    zhDesc: '於 boot() 最前端加入 ensureThreeLoaded() 自動重試載入機制（最多 3 次並附帶重試參數），確保即使 three.min.js 在初次頁面載入時因行動網路中斷未載入，也能在 1% 階段自動補抓或透過「重新載入」按鈕恢復，不再浪費載入進度並於 98% 崩潰。',
+    enDesc: 'Added ensureThreeLoaded() with up to 3 automatic retries at the start of boot() so transient mobile network failures fetching three.min.js recover immediately instead of failing at 98% with "THREE is not defined".'
+  },
+  {
     ver: 'v2.12.0',
     time: '2026-12-17 15:00:00',
     cat: 'feat',

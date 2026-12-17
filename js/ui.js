@@ -1022,12 +1022,33 @@ function animate(ts) {
 
 let _booting = false, _uiBound = false;
 
+async function ensureThreeLoaded() {
+  if (typeof THREE !== 'undefined') return;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await ldSet(1, attempt === 1 ? '載入 3D 引擎…' : '重試載入 3D 引擎（' + attempt + '/3）…');
+    try {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'js/three.min.js?v=r128' + (attempt > 1 ? '&r=' + Date.now() : '');
+        s.onload = () => (typeof THREE !== 'undefined' ? resolve() : reject(new Error('THREE 未定義')));
+        s.onerror = () => reject(new Error('無法載入 three.min.js'));
+        document.head.appendChild(s);
+      });
+      return;
+    } catch (err) {
+      if (attempt === 3) throw err;
+      await new Promise(r => setTimeout(r, 600 * attempt));
+    }
+  }
+}
+
 async function boot() {
   if (_booting) return;
   _booting = true;
   try {
     document.body.classList.add('loading', 'boot');
     if ($('ld-actions')) $('ld-actions').classList.add('hidden');
+    await ensureThreeLoaded();
     await ld(2, '讀取 3D 資產與動捕索引…');
 
     const prog = {

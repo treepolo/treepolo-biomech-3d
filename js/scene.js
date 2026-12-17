@@ -700,7 +700,7 @@ function pelvisWorld(i) {
   return C3(V.mul(V.add(l.rear_hip, l.lead_hip), 0.5)).applyAxisAngle(new THREE.Vector3(0, 1, 0), root.rotation.y);
 }
 function followCam() {
-  if (!st.P || st.cam === 'free') return;
+  if (!controls || !root || !st.P || st.cam === 'free') return;
   const tgt = pelvisWorld(Math.round(st.f)); tgt.y += 0.1; controls.tC.copy(tgt);
 }
 
