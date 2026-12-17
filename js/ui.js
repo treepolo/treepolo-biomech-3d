@@ -1015,7 +1015,7 @@ function animate(ts) {
     const moved = controls.update();
     if (moved || st._dirty) {
       st._dirty = false;
-      renderer.render(scene, camera);
+      renderScene();
     }
   }
 }

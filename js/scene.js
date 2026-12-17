@@ -3,6 +3,158 @@
 let renderer, scene, camera, controls, root, ground, grid, arrow;
 let boneMeshes = {}, tubes = {}, tendMeshes = {}, pins = [];
 let mound = null, grfArrows = [];
+let oitMats = [];
+
+const OIT = {
+  ok: false, k: 4, w: 0, h: 0, u: null, dummy: null,
+  opRT: null, peelRT: [null, null], accumRT: null, tailAccRT: null, tailRevRT: null,
+  quadScene: null, quadCam: null, quadMesh: null, copyMat: null, finalMat: null
+};
+
+function oitCompile(shader) {
+  shader.uniforms.uOitMode = OIT.u.uOitMode;
+  shader.uniforms.uOitInvRes = OIT.u.uOitInvRes;
+  shader.uniforms.uOitOpDepth = OIT.u.uOitOpDepth;
+  shader.uniforms.uOitPrevDepth = OIT.u.uOitPrevDepth;
+  const safeNorm = THREE.ShaderChunk.normal_fragment_begin.replace(
+    'vec3 normal = normalize( vNormal );',
+    'float _nl = dot( vNormal, vNormal );\n\tvec3 normal = _nl > 1e-10 ? vNormal * inversesqrt( _nl ) : vec3( 0.0, 0.0, 1.0 );'
+  );
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+uniform int uOitMode;
+uniform vec2 uOitInvRes;
+uniform sampler2D uOitOpDepth;
+uniform sampler2D uOitPrevDepth;`)
+    .replace('#include <normal_fragment_begin>', safeNorm)
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if (uOitMode > 0) {
+  vec2 _ouv = gl_FragCoord.xy * uOitInvRes;
+  if (gl_FragCoord.z >= texture2D(uOitOpDepth, _ouv).r) discard;
+  if (uOitMode >= 2) {
+    if (gl_FragCoord.z <= texture2D(uOitPrevDepth, _ouv).r + 1e-6) discard;
+  }
+}`)
+    .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+if (uOitMode == 1 || uOitMode == 2 || uOitMode == 3) {
+  vec3 _c = gl_FragColor.rgb;
+  _c = vec3(
+    (_c.r >= 0.0 && _c.r <= 64.0) ? _c.r : (_c.r > 64.0 ? 64.0 : 0.0),
+    (_c.g >= 0.0 && _c.g <= 64.0) ? _c.g : (_c.g > 64.0 ? 64.0 : 0.0),
+    (_c.b >= 0.0 && _c.b <= 64.0) ? _c.b : (_c.b > 64.0 ? 64.0 : 0.0)
+  );
+  float _a = (gl_FragColor.a >= 0.0 && gl_FragColor.a <= 1.0) ? gl_FragColor.a : (gl_FragColor.a > 1.0 ? 1.0 : 0.0);
+  if (uOitMode == 3) {
+    float _d = length(vViewPosition);
+    float _w = clamp(_a * max(1e-2, min(3e3, 10.0 / (1e-5 + pow(_d / 2.2, 4.0)))), 1e-2, 3e3);
+    gl_FragColor = vec4(_c * _a, _a) * _w;
+  } else {
+    gl_FragColor = vec4(_c * _a, _a);
+  }
+} else if (uOitMode == 4) {
+  float _a = (gl_FragColor.a >= 0.0 && gl_FragColor.a <= 1.0) ? gl_FragColor.a : (gl_FragColor.a > 1.0 ? 1.0 : 0.0);
+  gl_FragColor = vec4(_a, _a, _a, _a);
+}`);
+}
+
+function patchOitMat(mat) {
+  if (!OIT.ok) return mat;
+  mat.onBeforeCompile = oitCompile;
+  mat.customProgramCacheKey = () => 'oit-v1';
+  if (!oitMats.includes(mat)) oitMats.push(mat);
+  return mat;
+}
+
+function initOIT() {
+  if (!renderer || !renderer.capabilities.isWebGL2) { OIT.ok = false; return; }
+  OIT.ok = true;
+  const dummy = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+  dummy.needsUpdate = true;
+  OIT.dummy = dummy;
+  OIT.u = {
+    uOitMode: { value: 0 },
+    uOitInvRes: { value: new THREE.Vector2(1, 1) },
+    uOitOpDepth: { value: dummy },
+    uOitPrevDepth: { value: dummy }
+  };
+  OIT.quadScene = new THREE.Scene();
+  OIT.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quadVS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  OIT.copyMat = new THREE.ShaderMaterial({
+    uniforms: { uTex: { value: dummy } },
+    vertexShader: quadVS,
+    fragmentShader: 'varying vec2 vUv; uniform sampler2D uTex; void main() { gl_FragColor = texture2D(uTex, vUv); }',
+    depthTest: false, depthWrite: false, transparent: true,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.OneMinusDstAlphaFactor, blendDstAlpha: THREE.OneFactor
+  });
+  OIT.finalMat = new THREE.ShaderMaterial({
+    uniforms: { uOp: { value: dummy }, uAcc: { value: dummy }, uTailAcc: { value: dummy }, uTailRev: { value: dummy } },
+    vertexShader: quadVS,
+    fragmentShader: `varying vec2 vUv;
+uniform sampler2D uOp, uAcc, uTailAcc, uTailRev;
+void main() {
+  vec3 bg = texture2D(uOp, vUv).rgb;
+  vec4 acc = texture2D(uAcc, vUv);
+  vec4 tAcc = texture2D(uTailAcc, vUv);
+  float tRev = texture2D(uTailRev, vUv).r;
+  vec3 tCol = tAcc.a > 1e-5 ? (tAcc.rgb / tAcc.a) : bg;
+  vec3 behind = mix(tCol, bg, tRev);
+  gl_FragColor = vec4(acc.rgb + (1.0 - acc.a) * behind, 1.0);
+}`,
+    depthTest: false, depthWrite: false, transparent: false, blending: THREE.NoBlending
+  });
+  OIT.quadMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), OIT.copyMat);
+  OIT.quadMesh.frustumCulled = false;
+  OIT.quadScene.add(OIT.quadMesh);
+}
+
+function ensureOitRT() {
+  if (!OIT.ok || !renderer) return;
+  const sz = new THREE.Vector2();
+  renderer.getDrawingBufferSize(sz);
+  const w = Math.max(2, Math.round(sz.x)), h = Math.max(2, Math.round(sz.y));
+  if (OIT.w === w && OIT.h === h && OIT.opRT) return;
+  const disposeRT = rt => {
+    if (!rt) return;
+    if (rt.depthTexture) rt.depthTexture.dispose();
+    rt.dispose();
+  };
+  disposeRT(OIT.opRT);
+  disposeRT(OIT.peelRT[0]);
+  disposeRT(OIT.peelRT[1]);
+  disposeRT(OIT.accumRT);
+  disposeRT(OIT.tailAccRT);
+  disposeRT(OIT.tailRevRT);
+
+  OIT.w = w; OIT.h = h;
+  OIT.u.uOitInvRes.value.set(1 / w, 1 / h);
+  const gl = renderer.getContext();
+  const hasF = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const accType = hasF ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const mkDepthRT = () => {
+    const rt = new THREE.WebGLRenderTarget(w, h, {
+      format: THREE.RGBAFormat, type: THREE.UnsignedByteType,
+      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+      depthBuffer: true, stencilBuffer: false
+    });
+    rt.depthTexture = new THREE.DepthTexture(w, h, THREE.FloatType);
+    rt.depthTexture.minFilter = THREE.NearestFilter;
+    rt.depthTexture.magFilter = THREE.NearestFilter;
+    return rt;
+  };
+  const mkColorRT = type => new THREE.WebGLRenderTarget(w, h, {
+    format: THREE.RGBAFormat, type,
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    depthBuffer: false, stencilBuffer: false
+  });
+  OIT.opRT = mkDepthRT();
+  OIT.peelRT = [mkDepthRT(), mkDepthRT()];
+  OIT.accumRT = mkColorRT(accType);
+  OIT.tailAccRT = mkColorRT(accType);
+  OIT.tailRevRT = mkColorRT(THREE.UnsignedByteType);
+}
 
 const C3 = p => new THREE.Vector3(p[0], p[2], -p[1]);
 
@@ -97,12 +249,13 @@ function initThree() {
   mount.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.88));
-  const d1 = new THREE.DirectionalLight(0xffffff, 0.92); d1.position.set(2, 4, 3); scene.add(d1);
-  const d2 = new THREE.DirectionalLight(0xffffff, 0.38); d2.position.set(-3, 2, -2); scene.add(d2);
-  root = new THREE.Group(); scene.add(root);
+  const hl = new THREE.HemisphereLight(0xffffff, 0x445566, 0.88); hl.layers.enableAll(); scene.add(hl);
+  const d1 = new THREE.DirectionalLight(0xffffff, 0.92); d1.position.set(2, 4, 3); d1.layers.enableAll(); scene.add(d1);
+  const d2 = new THREE.DirectionalLight(0xffffff, 0.38); d2.position.set(-3, 2, -2); d2.layers.enableAll(); scene.add(d2);
+  root = new THREE.Group(); root.layers.enableAll(); scene.add(root);
   controls = new Orbit(camera, renderer.domElement);
   controls.onI = () => { if (st.cam !== 'free') { st.cam = 'free'; syncSeg('cam-group', 'cam', 'free'); } };
+  initOIT();
   window.addEventListener('resize', resize);
   resize();
   return true;
@@ -118,6 +271,7 @@ function resize() {
   if (st.skin === 'c' && innerWidth > 900 && !document.body.classList.contains('fs3d')) camera.setViewOffset(w, h, 200, 64, w, h);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  ensureOitRT();
 }
 
 function applySkinScene() {
@@ -182,7 +336,8 @@ function buildSceneForPitch() {
     root.remove(c);
     c.geometry && c.geometry.dispose();
   }
-  boneMeshes = {}; tubes = {}; tendMeshes = {}; pins = [];
+  boneMeshes = {}; tubes = {}; tendMeshes = {}; pins = []; oitMats = [];
+  const lOit = OIT.ok ? 1 : 0, lOvr = OIT.ok ? 2 : 0;
   const f = P.ctx.fwd;
   root.rotation.y = -Math.atan2(f[1], f[0]);
   const bc = new THREE.Color(cssv('--bone'));
@@ -204,9 +359,9 @@ function buildSceneForPitch() {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
+    const mat = patchOitMat(new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.FrontSide, depthWrite: st.boneOp > 0.95 }));
     const m = new THREE.Mesh(g, mat);
-    m.matrixAutoUpdate = false; m.renderOrder = 2; root.add(m);
+    m.matrixAutoUpdate = false; m.renderOrder = OIT.ok ? 0 : 2; m.layers.set(lOit); root.add(m);
     boneMeshes[s.n] = m;
     if (isFoot) {
       const fp = footParts(s);
@@ -216,7 +371,7 @@ function buildSceneForPitch() {
         g2.setIndex(new THREE.BufferAttribute(fp.idxT, 1));
         g2.computeVertexNormals();
         const m2 = new THREE.Mesh(g2, mat);
-        m2.matrixAutoUpdate = false; m2.renderOrder = 2; root.add(m2);
+        m2.matrixAutoUpdate = false; m2.renderOrder = OIT.ok ? 0 : 2; m2.layers.set(lOit); root.add(m2);
         boneMeshes[s.n + '_toes'] = m2;
       }
     }
@@ -235,9 +390,9 @@ function buildSceneForPitch() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(fi, 1));
-    const mat = new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.DoubleSide, depthWrite: st.boneOp > 0.95 });
+    const mat = patchOitMat(new THREE.MeshStandardMaterial({ color: bc, roughness: 0.76, metalness: 0, transparent: true, opacity: st.boneOp, side: THREE.FrontSide, depthWrite: st.boneOp > 0.95 }));
     const m = new THREE.Mesh(g, mat);
-    m.frustumCulled = false; m.renderOrder = 2; root.add(m);
+    m.frustumCulled = false; m.renderOrder = OIT.ok ? 0 : 2; m.layers.set(lOit); root.add(m);
     boneMeshes[sk.n] = m;
     m.userData.skin = { bp, idx: new Uint8Array(BIN, sk.offI, nv * 4).slice(), w: new Uint8Array(BIN, sk.offW, nv * 4).slice() };
   }
@@ -253,12 +408,12 @@ function buildSceneForPitch() {
       let mBelly;
       if (mu.hasT) {
         g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
-        mBelly = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.56, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.98 });
+        mBelly = patchOitMat(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.56, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.9999 }));
       } else {
-        mBelly = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.58, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.98 });
+        mBelly = patchOitMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.58, metalness: 0.02, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.9999 }));
       }
       const mesh = new THREE.Mesh(g, mBelly);
-      mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false;
+      mesh.frustumCulled = false; mesh.renderOrder = OIT.ok ? 0 : 3; mesh.layers.set(lOit); mesh.visible = false;
       root.add(mesh);
       tubes[t.id] = { t, mesh, mu, mBelly, _lastC: -1 };
       continue;
@@ -272,9 +427,9 @@ function buildSceneForPitch() {
       idx.push(a, c, b, b, c, d2);
     }
     g.setIndex(idx);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.98 });
+    const mat = patchOitMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0, side: THREE.FrontSide, transparent: true, opacity: st.musOp, depthWrite: st.musOp >= 0.9999 }));
     const mesh = new THREE.Mesh(g, mat);
-    mesh.frustumCulled = false; mesh.renderOrder = 3; root.add(mesh);
+    mesh.frustumCulled = false; mesh.renderOrder = OIT.ok ? 0 : 3; mesh.layers.set(lOit); root.add(mesh);
     tubes[t.id] = { t, mesh, n, RAD, mBelly: mat };
   }
 
@@ -285,9 +440,9 @@ function buildSceneForPitch() {
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(mu.nv * 3), 3));
     g.setIndex(new THREE.BufferAttribute(mu.faces, 1));
     const colHex = td.cat === 'ligament' ? 0xd9d2c5 : (td.cat === 'retinaculum' ? 0xded9ce : 0xeae5da);
-    const mat = new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.46, metalness: 0.05, side: THREE.FrontSide, transparent: true, opacity: st.musOp * 0.92, depthWrite: false });
+    const mat = patchOitMat(new THREE.MeshStandardMaterial({ color: colHex, roughness: 0.46, metalness: 0.05, side: THREE.FrontSide, transparent: true, opacity: st.musOp * 0.92, depthWrite: false }));
     const mesh = new THREE.Mesh(g, mat);
-    mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false;
+    mesh.frustumCulled = false; mesh.renderOrder = OIT.ok ? 0 : 3; mesh.layers.set(lOit); mesh.visible = false;
     root.add(mesh);
     tendMeshes[td.id] = { td, mesh, mu, mat };
   }
@@ -295,7 +450,7 @@ function buildSceneForPitch() {
   // 5. 起止點標記球
   for (let i = 0; i < 4; i++) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 10), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x2dd4bf : 0x38bdf8, depthTest: false }));
-    m.renderOrder = 5; m.visible = false; root.add(m); pins.push(m);
+    m.renderOrder = 5; m.layers.set(lOvr); m.visible = false; root.add(m); pins.push(m);
   }
 
   // 6. 地面、投手丘、GRF 力向量
@@ -304,13 +459,15 @@ function buildSceneForPitch() {
   ground = new THREE.Mesh(new THREE.CircleGeometry(5, 64), new THREE.MeshBasicMaterial({ color: cssv('--ground') }));
   ground.rotation.x = -Math.PI / 2; ground.position.copy(GC); root.add(ground);
   grid = new THREE.GridHelper(10, 40, 0x888888, 0x888888);
-  grid.material.transparent = true; grid.material.opacity = 0.35; grid.material.color.set(cssv('--grid'));
+  grid.material.transparent = true; grid.material.opacity = 0.35; grid.material.depthWrite = false; grid.material.color.set(cssv('--grid'));
   grid.position.set(1.5, gy, 0); root.add(grid);
   buildMound();
   grfArrows = [0, 1].map(i => {
     const a = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 0.5, i ? 0xf472b6 : 0x38bdf8, 0.08, 0.05);
     a.visible = false; a.line.material.depthTest = false; a.cone.material.depthTest = false;
-    a.renderOrder = 6; a.line.renderOrder = 6; a.cone.renderOrder = 6; root.add(a); return a;
+    a.renderOrder = 6; a.line.renderOrder = 6; a.cone.renderOrder = 6;
+    a.layers.set(lOvr); a.line.layers.set(lOvr); a.cone.layers.set(lOvr);
+    root.add(a); return a;
   });
   arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(3.6, gy + 0.012, 0), 1.6, 0xf59e0b, 0.18, 0.1);
   root.add(arrow);
@@ -419,10 +576,14 @@ function updateScene() {
     if (SEL.length) o = isSel ? dynOp : 0.10;
     else if (hasGroup) o = inSelectedGroup(t) ? 0.80 : 0.10;
     else o = dynOp;
-    const solid = o >= 0.98;
+    const solid = o >= 0.9999;
     if (tb.mBelly.opacity !== o) tb.mBelly.opacity = o;
-    if (tb.mBelly.depthWrite !== solid) tb.mBelly.depthWrite = solid;
-    tb.mesh.renderOrder = solid ? 1 : (o <= 0.12 ? 2 : (isSel ? 4 : 3));
+    if (OIT.ok) {
+      tb.mesh.layers.set(solid ? 0 : 1);
+    } else {
+      if (tb.mBelly.depthWrite !== solid) tb.mBelly.depthWrite = solid;
+      tb.mesh.renderOrder = solid ? 1 : (o <= 0.12 ? 2 : (isSel ? 4 : 3));
+    }
     if (t.kind === 'm') {
       tb.mBelly.emissive = isSel ? col.clone().multiplyScalar(0.45) : new THREE.Color(0);
       const g = tb.mesh.geometry;
@@ -481,8 +642,10 @@ function updateScene() {
     if (!vis) continue;
     const o = (SEL.length || hasGroup) ? 0.10 : st.musOp * 0.92;
     if (tm.mat.opacity !== o) tm.mat.opacity = o;
-    if (tm.mat.depthWrite !== (o >= 0.98)) tm.mat.depthWrite = o >= 0.98;
-    tm.mesh.renderOrder = o <= 0.12 ? 2 : 3;
+    if (!OIT.ok) {
+      if (tm.mat.depthWrite !== false) tm.mat.depthWrite = false;
+      tm.mesh.renderOrder = o <= 0.12 ? 2 : 3;
+    }
     const g = tm.mesh.geometry;
     const wp = skinMeshDQS(tm.mu, mp, g.attributes.position.array, g.attributes.normal.array, wr);
     g.attributes.position.needsUpdate = true;
@@ -540,3 +703,113 @@ function followCam() {
   if (!st.P || st.cam === 'free') return;
   const tgt = pelvisWorld(Math.round(st.f)); tgt.y += 0.1; controls.tC.copy(tgt);
 }
+
+function renderScene() {
+  if (!renderer || !scene || !camera) return;
+  if (!OIT.ok) { renderer.render(scene, camera); return; }
+  ensureOitRT();
+  const savedBg = scene.background;
+  const prevAutoClear = renderer.autoClear;
+  const prevCol = renderer.getClearColor(new THREE.Color());
+  const prevAlpha = renderer.getClearAlpha();
+
+  // Pass 0: Opaque Layer 0 (ground, mound, grid, strict 100% muscles) -> opRT
+  for (let i = 0; i < oitMats.length; i++) {
+    const m = oitMats[i];
+    m.transparent = false; m.depthWrite = true; m.blending = THREE.NoBlending;
+  }
+  OIT.u.uOitMode.value = 0;
+  OIT.u.uOitOpDepth.value = OIT.dummy;
+  OIT.u.uOitPrevDepth.value = OIT.dummy;
+  camera.layers.set(0);
+  renderer.autoClear = true;
+  scene.background = savedBg;
+  renderer.setRenderTarget(OIT.opRT);
+  renderer.render(scene, camera);
+
+  // Clear accumRT (front-to-back exact layers)
+  scene.background = null;
+  renderer.autoClear = false;
+  renderer.setRenderTarget(OIT.accumRT);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear(true, false, false);
+
+  // Passes 1..4: Exact Front-to-Back Depth Peeling on Layer 1
+  camera.layers.set(1);
+  for (let k = 0; k < OIT.k; k++) {
+    const cur = k & 1, prv = 1 - cur;
+    OIT.u.uOitMode.value = k === 0 ? 1 : 2;
+    OIT.u.uOitOpDepth.value = OIT.opRT.depthTexture;
+    OIT.u.uOitPrevDepth.value = k > 0 ? OIT.peelRT[prv].depthTexture : OIT.dummy;
+    renderer.setRenderTarget(OIT.peelRT[cur]);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, true, false);
+    renderer.render(scene, camera);
+
+    OIT.u.uOitOpDepth.value = OIT.dummy;
+    OIT.u.uOitPrevDepth.value = OIT.dummy;
+    OIT.copyMat.uniforms.uTex.value = OIT.peelRT[cur].texture;
+    OIT.quadMesh.material = OIT.copyMat;
+    renderer.setRenderTarget(OIT.accumRT);
+    renderer.render(OIT.quadScene, OIT.quadCam);
+  }
+
+  // WBOIT Tail Accum (layers 5..∞ behind peelRT[3])
+  const lastDepth = OIT.peelRT[(OIT.k - 1) & 1].depthTexture;
+  for (let i = 0; i < oitMats.length; i++) {
+    const m = oitMats[i];
+    m.depthWrite = false;
+    m.blending = THREE.CustomBlending;
+    m.blendEquation = THREE.AddEquation;
+    m.blendSrc = THREE.OneFactor;
+    m.blendDst = THREE.OneFactor;
+    m.blendSrcAlpha = THREE.OneFactor;
+    m.blendDstAlpha = THREE.OneFactor;
+  }
+  OIT.u.uOitMode.value = 3;
+  OIT.u.uOitOpDepth.value = OIT.opRT.depthTexture;
+  OIT.u.uOitPrevDepth.value = lastDepth;
+  renderer.setRenderTarget(OIT.tailAccRT);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear(true, false, false);
+  renderer.render(scene, camera);
+
+  // WBOIT Tail Reveal (layers 5..∞)
+  for (let i = 0; i < oitMats.length; i++) {
+    const m = oitMats[i];
+    m.blendSrc = THREE.ZeroFactor;
+    m.blendDst = THREE.OneMinusSrcColorFactor;
+    m.blendSrcAlpha = THREE.ZeroFactor;
+    m.blendDstAlpha = THREE.OneMinusSrcColorFactor;
+  }
+  OIT.u.uOitMode.value = 4;
+  renderer.setRenderTarget(OIT.tailRevRT);
+  renderer.setClearColor(0xffffff, 1);
+  renderer.clear(true, false, false);
+  renderer.render(scene, camera);
+
+  // Final screen composite
+  OIT.u.uOitMode.value = 0;
+  OIT.u.uOitOpDepth.value = OIT.dummy;
+  OIT.u.uOitPrevDepth.value = OIT.dummy;
+  OIT.finalMat.uniforms.uOp.value = OIT.opRT.texture;
+  OIT.finalMat.uniforms.uAcc.value = OIT.accumRT.texture;
+  OIT.finalMat.uniforms.uTailAcc.value = OIT.tailAccRT.texture;
+  OIT.finalMat.uniforms.uTailRev.value = OIT.tailRevRT.texture;
+  OIT.quadMesh.material = OIT.finalMat;
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(0x000000, 1);
+  renderer.clear(true, true, false);
+  renderer.render(OIT.quadScene, OIT.quadCam);
+
+  // Overlay Pass (Layer 2: pins & GRF arrows)
+  camera.layers.set(2);
+  renderer.render(scene, camera);
+
+  // Restore
+  camera.layers.set(0);
+  scene.background = savedBg;
+  renderer.autoClear = prevAutoClear;
+  renderer.setClearColor(prevCol, prevAlpha);
+}
+

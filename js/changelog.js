@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.12.0',
+    time: '2026-12-17 15:00:00',
+    cat: 'feat',
+    zhTitle: '升級混合式無關順序透明渲染（4 層深度剝離 ＋ WBOIT 尾層），徹底解決半透明前後遮蔽與透視失真',
+    enTitle: 'Upgrade to Hybrid OIT (4-Layer Depth Peeling + WBOIT Tail) for True Order-Independent Transparency',
+    zhDesc: '導入 WebGL2 混合式 OIT 管線：嚴格限制僅 100% 肌肉寫入不透明深度，前 4 層半透明組織與骨骼由遠而近精準深度剝離並物理疊加，第 5 層以後由 WBOIT 尾層無上限接手補齊；修正 DQS 變形網格共用原點導致無距離排序、98%–99.9% 肌肉誤寫深度吃掉後方模型、骨骼前後雙層疊影與網格深度干擾等問題。',
+    enDesc: 'Implemented a hybrid WebGL2 OIT pipeline combining strict 100% opaque depth separation, 4-layer Front-to-Back exact Depth Peeling, and an unbounded WBOIT tail pass while preserving the original lighting and material appearance. Fixes zero depth sorting among DQS meshes, false Z-buffer occlusion by 98–99.9% muscles, FrontSide bone rendering, and grid depthWrite interference.'
+  },
+  {
     ver: 'v2.11.0',
     time: '2026-12-17 14:10:00',
     cat: 'feat',
