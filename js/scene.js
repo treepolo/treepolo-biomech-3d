@@ -24,8 +24,8 @@ function oitCompile(shader) {
     .replace('#include <common>', `#include <common>
 uniform int uOitMode;
 uniform vec2 uOitInvRes;
-uniform sampler2D uOitOpDepth;
-uniform sampler2D uOitPrevDepth;`)
+uniform highp sampler2D uOitOpDepth;
+uniform highp sampler2D uOitPrevDepth;`)
     .replace('#include <normal_fragment_begin>', safeNorm)
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 if (uOitMode > 0) {
@@ -60,7 +60,7 @@ if (uOitMode == 1 || uOitMode == 2 || uOitMode == 3) {
 function patchOitMat(mat) {
   if (!OIT.ok) return mat;
   mat.onBeforeCompile = oitCompile;
-  mat.customProgramCacheKey = () => 'oit-v1';
+  mat.customProgramCacheKey = () => 'oit-v2';
   if (!oitMats.includes(mat)) oitMats.push(mat);
   return mat;
 }
@@ -83,7 +83,7 @@ function initOIT() {
   OIT.copyMat = new THREE.ShaderMaterial({
     uniforms: { uTex: { value: dummy } },
     vertexShader: quadVS,
-    fragmentShader: 'varying vec2 vUv; uniform sampler2D uTex; void main() { gl_FragColor = texture2D(uTex, vUv); }',
+    fragmentShader: 'varying vec2 vUv; uniform highp sampler2D uTex; void main() { gl_FragColor = texture2D(uTex, vUv); }',
     depthTest: false, depthWrite: false, transparent: true,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneMinusDstAlphaFactor, blendDst: THREE.OneFactor,
@@ -93,7 +93,7 @@ function initOIT() {
     uniforms: { uOp: { value: dummy }, uAcc: { value: dummy }, uTailAcc: { value: dummy }, uTailRev: { value: dummy } },
     vertexShader: quadVS,
     fragmentShader: `varying vec2 vUv;
-uniform sampler2D uOp, uAcc, uTailAcc, uTailRev;
+uniform highp sampler2D uOp, uAcc, uTailAcc, uTailRev;
 void main() {
   vec3 bg = texture2D(uOp, vUv).rgb;
   vec4 acc = texture2D(uAcc, vUv);

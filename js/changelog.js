@@ -11,6 +11,15 @@ const CL_CAT_MAP = Object.fromEntries(CL_CATS.map(c => [c.id, c]));
 
 const CHANGELOG = [
   {
+    ver: 'v2.12.2',
+    time: '2026-12-17 15:21:00',
+    cat: 'fix',
+    zhTitle: '修復手機 GPU 因 sampler2D 預設 lowp 精度導致深度剝離重複疊加變實心的問題',
+    enTitle: 'Fix Mobile GPU Over-Peeling Caused by Default lowp sampler2D Precision in OIT Shaders',
+    zhDesc: '於 OIT 深度比較與合成著色器中明確宣告 uniform highp sampler2D，解決手機 Adreno／Mali GPU 依 GLSL ES 1.00 預設 lowp 取樣深度與 HalfFloat 緩衝導致前層肌肉被重複剝離 5–6 次、原本 40%–70% 半透明組織看似不透明的問題。',
+    enDesc: 'Explicitly declared uniform highp sampler2D on all OIT depth and HalfFloat accumulation samplers, preventing mobile Adreno/Mali GPUs from quantizing depth comparisons to lowp and re-peeling the frontmost muscle layer 5–6 times.'
+  },
+  {
     ver: 'v2.12.1',
     time: '2026-12-17 15:12:00',
     cat: 'fix',
